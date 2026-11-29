@@ -1,10 +1,10 @@
 # Giữ dự án Supabase bậc miễn phí hoạt động: 7 ngày không có truy vấn thì Supabase tạm dừng dự án.
-# Mỗi 2 ngày gọi truy vấn nhẹ tới Auth và PostgREST (Postgres). Khoá lấy từ GitHub Secrets.
+# Supabase chỉ tính "user database activity" và khuyên có vài truy vấn mỗi ngày (https://supabase.com/docs/guides/platform/free-project-pausing), nên gọi 2 lần mỗi ngày. Khoá lấy từ GitHub Secrets.
 name: Keep Supabase Alive
 
 on:
   schedule:
-    - cron: '17 1 */2 * *'   # 01:17 UTC, cách 2 ngày
+    - cron: '17 1,13 * * *'   # 01:17 và 13:17 UTC mỗi ngày
   workflow_dispatch:
 
 permissions:
