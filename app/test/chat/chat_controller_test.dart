@@ -691,4 +691,17 @@ void main() {
     await f;
     expect(loggedCalls, isEmpty);
   });
+
+  test('ghi xong rồi bấm Ăn món này lần nữa (cùng món): khoá mới', () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([recommendWith('a'), reply(logged), recommendWith('a'), reply(logged)]);
+    await c.suggest();
+    await c.accept();
+    await c.suggest();
+    await c.accept();
+    final keys = [for (final r in repo.sent) if (r.acceptedRecipeId != null) r.clientRequestId];
+    expect(keys, hasLength(2));
+    expect(keys[0], isNot(keys[1]));
+  });
 }

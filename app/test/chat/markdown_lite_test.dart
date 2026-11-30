@@ -76,4 +76,12 @@ void main() {
     expect(runs('(*Ít dầu*), nhé'), [t('(Ít dầu), nhé', false)]);
     expect(runs('*ổn*.'), [t('ổn.', false)]);
   });
+
+  test('dấu sao lẻ và trong gạch đầu dòng, tiêu đề rỗng', () {
+    expect(runs('*a'), [t('*a', false)]);
+    final b = parseMarkdownLite('- món *ngon* nhé').single;
+    expect(b.kind, MdKind.bullet);
+    expect(b.runs, [t('món ngon nhé', false)]);
+    expect(parseMarkdownLite('# ****'), isEmpty);
+  });
 }

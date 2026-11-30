@@ -205,4 +205,51 @@ void main() {
     final r = rebuild(rows, found(['a']));
     expect(r.rejectedIds, ['x']);
   });
+
+  test('tin user recommend hôm qua có rejected: không giữ rejected sang hôm nay', () {
+    final rows = [
+      userRow('', at: '2026-12-03T12:00:00Z', intent: 'recommend', rejected: ['a']),
+      botRow(intent: 'recommend', ids: ['b'], at: '2026-12-03T12:00:05Z'),
+    ];
+    expect(rebuild(rows, found(['b'])).rejectedIds, isEmpty);
+  });
+
+  test('phiên kéo từ hôm qua sang hôm nay: chỉ lượt hôm nay có hành động, có vạch ngày', () {
+    final rows = [
+      userRow('Gợi ý món', at: '2026-12-03T12:00:00Z', intent: 'recommend'),
+      botRow(intent: 'recommend', ids: ['a'], at: '2026-12-03T12:00:05Z'),
+      userRow('Gợi ý món', at: '2026-12-04T05:00:00Z', intent: 'recommend'),
+      botRow(intent: 'recommend', ids: ['b'], at: '2026-12-04T05:00:05Z'),
+    ];
+    final r = rebuild(rows, found(['a', 'b']));
+    expect(r.turns.whereType<DateDivider>().map((d) => d.date), ['2026-12-03', '2026-12-04']);
+    expect(r.turns.whereType<AssistantTurn>().map((t) => t.actionable), [false, true]);
+    expect(r.currentRecipe!.id, 'b');
+  });
+
+  test('đạt mục tiêu sau lượt gợi ý: thẻ trước không còn hành động', () {
+    final rows = [
+      botRow(intent: 'recommend', ids: ['a'], at: '2026-12-04T05:00:00Z'),
+      botRow(intent: 'recommend', budgetStatus: 'goal_reached', at: '2026-12-04T05:10:00Z'),
+    ];
+    final r = rebuild(rows, found(['a']));
+    expect(r.turns.whereType<AssistantTurn>().where((t) => t.actionable), isEmpty);
+    expect(r.currentRecipe, isNull);
+  });
+
+  test('tin user accept rỗng hiện "Ăn món này"', () {
+    final rows = [userRow('', at: '2026-12-04T05:00:00Z', intent: 'accept')];
+    expect(rebuild(rows, {}).turns.whereType<UserTurn>().single.text, 'Ăn món này');
+  });
+
+  test('đã ghi rồi gợi ý mới: lượt gợi ý mới có hành động', () {
+    final rows = [
+      botRow(intent: 'recommend', ids: ['a'], at: '2026-12-04T05:00:00Z'),
+      botRow(loggedItemId: 'li1', at: '2026-12-04T05:01:00Z'),
+      botRow(intent: 'recommend', ids: ['b'], at: '2026-12-04T05:02:00Z'),
+    ];
+    final r = rebuild(rows, found(['a', 'b']));
+    expect(r.turns.whereType<AssistantTurn>().where((t) => t.actionable).single.recipeId, 'b');
+    expect(r.currentRecipe!.id, 'b');
+  });
 }

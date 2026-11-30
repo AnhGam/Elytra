@@ -20,4 +20,14 @@ void main() {
     expect(mapFavoriteError(const SocketException('x')), isA<FavoriteOffline>());
     expect(mapFavoriteError(StateError('x')), isA<FavoriteFailed>());
   });
+
+  test('ClientException (http) nhận là mất mạng', () {
+    expect(mapFavoriteError(_ClientException()), isA<FavoriteOffline>());
+  });
+}
+
+/// Giả lập ClientException của gói http (chỉ nhận diện qua toString).
+class _ClientException implements Exception {
+  @override
+  String toString() => 'ClientException: Connection closed before full header was received';
 }

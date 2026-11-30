@@ -145,8 +145,13 @@ void main() {
     final users = StreamController<String?>();
     final st = FavoritesStore(repo: repo, userIdChanges: users.stream);
     repo.rows = [FavoriteRow(recipeId: 'a')];
+    repo.gate = Completer();
     final f = st.ensureLoaded();
     users.add('u1');
+    // Sự kiện user tới trong lúc fetch còn chờ
+    await pumpEventQueue();
+    expect(st.status, FavoritesStatus.loading);
+    repo.gate!.complete();
     await f;
     expect(st.ids, ['a']);
     st.dispose();
@@ -163,5 +168,43 @@ void main() {
     await store.toggle('b');
     expect(() => store.ids.remove('a'), throwsUnsupportedError);
     expect(store.ids, ['b', 'a']);
+  });
+
+  test('đăng xuất (user null): xoá sạch', () async {
+    final users = StreamController<String?>();
+    final st = FavoritesStore(repo: repo, userIdChanges: users.stream);
+    users.add('u1');
+    repo.rows = [FavoriteRow(recipeId: 'a')];
+    await st.ensureLoaded();
+    expect(st.ids, ['a']);
+    users.add(null);
+    await pumpEventQueue();
+    expect(st.ids, isEmpty);
+    expect(st.status, FavoritesStatus.idle);
+    st.dispose();
+    await users.close();
+  });
+
+  test('clear khi toggle đang chờ: lỗi về sau không hoàn tác, không ném', () async {
+    await s.ensureLoaded();
+    repo.gate = Completer();
+    repo.failOnce['add'] = const FavoriteOffline();
+    final f = s.toggle('a');
+    expect(s.isFavorite('a'), isTrue);
+    s.clear();
+    repo.gate!.complete();
+    await f; // không ném
+    expect(s.ids, isEmpty);
+    expect(s.isBusy('a'), isFalse);
+  });
+
+  test('clear khi toggle đang chờ: thành công về sau không thêm lại', () async {
+    await s.ensureLoaded();
+    repo.gate = Completer();
+    final f = s.toggle('a');
+    s.clear();
+    repo.gate!.complete();
+    await f;
+    expect(s.ids, isEmpty);
   });
 }
