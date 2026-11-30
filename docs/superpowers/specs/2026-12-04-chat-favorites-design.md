@@ -201,7 +201,7 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
 14. `clearHistory()`:
     - Gọi `history.deleteAll()`. Thành công thì về trạng thái như `newConversation`.
     - Lỗi thì giữ nguyên màn và ném lỗi để màn hiện snackbar.
-15. Mọi `Timer` huỷ trong `dispose`. Kết quả về sau `dispose` bị bỏ.
+15. Mọi `Timer` huỷ trong `dispose`. Kết quả về sau `dispose` bị bỏ, trừ phản hồi ghi món (`logged`) đã được server xác nhận: vẫn đánh dấu khoá idempotency thành công và cập nhật `DiaryStore` (Dashboard, Nhật ký khớp với server), trừ khi trong lúc chờ đã đổi user (`DiaryStore.generation` khác).
 
 **Hàng chip** (getter `quickChips`):
 - Có `currentRecipe` (và không khoá): "Đổi món khác", "Nấu thế nào?", "Dinh dưỡng".
@@ -371,7 +371,7 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
 
 **Khác**
 - Danh sách tự cuộn xuống đáy khi có lượt mới.
-- Giờ dưới bubble chỉ hiện khi cách lượt trước hơn 5 phút.
+- Giờ dưới bubble: sprint này không làm, Figma không có.
 
 ### 7.2 Yêu thích (`fav-*.png`, `detail-nut-yeu-thich.png`)
 
