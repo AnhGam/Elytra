@@ -63,13 +63,13 @@ class SupabaseChatHistoryRepository implements ChatHistoryRepository {
 /// Khôi phục phiên mới nhất: một lần tra món rồi dựng lại các lượt.
 class ChatHistoryLoader implements ChatHistorySource {
   /// Truyền `resolve: lookup.resolve` (hàm thay vì lớp để test không cần dựng RecipeLookup).
-  ChatHistoryLoader({required this.repo, required this.resolve, this.allergens});
+  ChatHistoryLoader({required this.repo, required this.resolve, required this.allergens});
 
   final ChatHistoryRepository repo;
   final Future<Map<String, LookupResult>> Function(Iterable<String> ids) resolve;
 
-  /// Danh sách dị ứng của catalog (đọc sau `resolve`, lúc catalog đã tải); thiếu thì rỗng.
-  final List<Allergen> Function()? allergens;
+  /// Danh sách dị ứng của catalog (đọc sau `resolve`, lúc catalog đã tải). Bắt buộc: thiếu thì thẻ dinh dưỡng mất tên dị ứng.
+  final List<Allergen> Function() allergens;
 
   @override
   Future<RestoredChat> restore({required String today, required MealType meal}) async {
@@ -83,7 +83,7 @@ class ChatHistoryLoader implements ChatHistorySource {
       sessionId: session.id,
       today: today,
       meal: meal,
-      allergens: allergens?.call() ?? const [],
+      allergens: allergens(),
     );
   }
 

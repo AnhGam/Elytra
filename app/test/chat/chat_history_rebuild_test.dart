@@ -158,8 +158,9 @@ void main() {
       repo: hr,
       resolve: (ids) async {
         calls++;
-        return found(ids.toList());
+        return {for (final id in ids) id: LookupFound(recipe(id: id, allergens: {1}))};
       },
+      allergens: () => const [Allergen(id: 1, nameVi: 'Sữa')],
     );
     expect((await loader.restore(today: today, meal: MealType.lunch)).sessionId, isNull);
     expect(calls, 0);
@@ -168,6 +169,9 @@ void main() {
     final r = await loader.restore(today: today, meal: MealType.lunch);
     expect(calls, 1);
     expect(r.sessionId, 's');
+    hr.rows = [botRow(intent: 'nutrition', recipeId: 'n', at: '2026-12-04T01:00:00Z')];
+    final n = await loader.restore(today: today, meal: MealType.lunch);
+    expect((n.turns.single as AssistantTurn).info!.allergens, ['Sữa']);
     await loader.deleteAll();
     expect(hr.deleteCalls, 1);
   });
