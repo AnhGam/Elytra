@@ -300,6 +300,7 @@ void main() {
   });
   testWidgets('tim ở app bar: trên ảnh khi chưa cuộn, nền sáng khi thu gọn', (t) async {
     phone(t);
+    final semantics = t.ensureSemantics();
     final favs = FavoritesStore(
       repo: FakeFavoritesRepository()
         ..rows = [FavoriteRow(recipeId: 'r1', createdAt: DateTime.utc(2026, 12, 1))],
@@ -314,12 +315,18 @@ void main() {
     await t.pumpAndSettle();
     FavoriteButton heart() => t.widget<FavoriteButton>(find.byType(FavoriteButton));
     expect(heart().style, FavoriteStyle.onImage);
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.bySemanticsLabel('Bỏ yêu thích'), findsOneWidget);
 
     await t.drag(find.text('Nguyên liệu'), const Offset(0, -400));
     await t.pumpAndSettle();
     expect(heart().style, FavoriteStyle.light);
     expect(heart().recipeId, 'r1');
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.bySemanticsLabel('Bỏ yêu thích'), findsOneWidget);
+    // Bỏ tim ngay trên thanh thu gọn
+    await t.tap(find.bySemanticsLabel('Bỏ yêu thích'));
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Thêm vào yêu thích'), findsOneWidget);
+    expect(favs.isFavorite('r1'), isFalse);
+    semantics.dispose();
   });
 }

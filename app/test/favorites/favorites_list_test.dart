@@ -208,6 +208,8 @@ void main() {
   });
 
   testWidgets('thích ở chat → tim ở Tìm món và Chi tiết món đổi theo', (t) async {
+    // Bật cây semantics để kiểm nhãn tim ở Chi tiết món
+    final semantics = t.ensureSemantics();
     final chat = FakeChatHistory()
       ..result = restoredWith(
         sessionId: 's1',
@@ -245,22 +247,18 @@ void main() {
 
     await t.tap(find.text('Cá basa kho tộ'));
     await t.pumpAndSettle();
-    final detailHeart = find.descendant(
-      of: find.byType(RecipeDetailScreen),
-      matching: find.byType(FavoriteButton),
-    );
-    expect(
-      find.descendant(of: detailHeart, matching: find.byIcon(Icons.favorite)),
-      findsOneWidget,
-    );
+    expect(find.byType(RecipeDetailScreen), findsOneWidget);
+    expect(find.bySemanticsLabel('Bỏ yêu thích'), findsOneWidget);
     // Bỏ tim ở Chi tiết món → về Tìm món thấy tim rỗng
-    await t.tap(detailHeart);
+    await t.tap(find.bySemanticsLabel('Bỏ yêu thích'));
     await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Thêm vào yêu thích'), findsOneWidget);
     router.pop();
     await t.pumpAndSettle();
     expect(
       find.descendant(of: heartOf('Cá basa kho tộ'), matching: find.byIcon(Icons.favorite_border)),
       findsOneWidget,
     );
+    semantics.dispose();
   });
 }
