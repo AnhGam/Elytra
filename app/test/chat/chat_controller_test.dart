@@ -624,4 +624,42 @@ void main() {
     expect(await c.retry(), isNull);
     expect(repo.sent, hasLength(1));
   });
+
+  test('Thử lại lịch sử sau khi đã chat: chèn phiên cũ lên trên, chỉ để xem', () async {
+    hist.error = Exception('mạng');
+    final c = make();
+    await c.init();
+    expect(c.historyState, LoadState.failed);
+    repo.replies.add(recommendWith('b'));
+    await c.suggest();
+
+    hist.error = null;
+    hist.result = restoredWith(
+      sessionId: 'old',
+      turns: [
+        const DateDivider('2026-12-03'),
+        const UserTurn('cũ'),
+        AssistantTurn(
+          kind: AssistantKind.recommend,
+          message: 'Món cũ',
+          cards: [CardRecipe((recommendWith('a') as RecommendReply).recipes.first)],
+          recipeId: 'a',
+          actionable: true,
+          restored: true,
+        ),
+      ],
+      currentRecipe: (recommendWith('a') as RecommendReply).recipes.first,
+    );
+    await c.retryHistory();
+    expect(c.historyState, LoadState.ready);
+    expect(c.turns.first, isA<DateDivider>());
+    expect((c.turns[1] as UserTurn).text, 'cũ');
+    // Phiên đang chat giữ nguyên, mở đầu bằng mốc hôm nay, không lặp lời chào
+    expect((c.turns[3] as DateDivider).date, '2026-12-04');
+    expect(c.turns.whereType<GreetingTurn>(), isEmpty);
+    expect((c.turns.last as AssistantTurn).actionable, isTrue);
+    expect(c.turns.whereType<AssistantTurn>().where((t) => t.actionable), hasLength(1));
+    expect(c.sessionId, 'a1b2');
+    expect(c.currentRecipe!.id, 'b');
+  });
 }

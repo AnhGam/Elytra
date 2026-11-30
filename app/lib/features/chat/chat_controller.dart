@@ -191,15 +191,19 @@ class ChatController extends ChangeNotifier {
     _historyState = LoadState.loading;
     _historyStart = null; // gửi lại không bị khoá ân hạn lần nữa
     notifyListeners();
-    await _loadHistory();
+    await _loadHistory(retrying: true);
   }
 
-  Future<void> _loadHistory() async {
+  Future<void> _loadHistory({bool retrying = false}) async {
     final requestedMeal = _meal;
     try {
       final r = await history.restore(today: isoDate(_now()), meal: requestedMeal);
       if (_disposed) return;
-      // Chỉ bỏ khi người dùng đã gửi tin (hoặc mở trò chuyện mới) trước khi lịch sử về.
+      if (_userActed && retrying) {
+        // Người dùng tự bấm "Thử lại" sau khi đã chat: hiện phiên cũ phía trên, chỉ để xem
+        _prependRestored(r.turns);
+      }
+      // Lần tải đầu về muộn sau khi người dùng đã gửi tin (hoặc mở trò chuyện mới) thì bỏ.
       if (!_userActed) {
         _turns = r.turns.isEmpty ? [GreetingTurn(_meal)] : List.of(r.turns);
         _sessionId = r.sessionId;
@@ -221,6 +225,24 @@ class ChatController extends ChangeNotifier {
       _historyState = LoadState.failed;
     }
     notifyListeners();
+  }
+
+  /// Ghép phiên đã khôi phục lên trên phiên đang chat; giữ phiên, thẻ và rejected hiện tại.
+  void _prependRestored(List<ChatTurn> restored) {
+    if (restored.isEmpty) return;
+    final old = [
+      for (final t in restored)
+        if (t is AssistantTurn && t.actionable) t.copyWith(actionable: false) else t,
+    ];
+    final today = isoDate(_now());
+    final lastDivider = old.whereType<DateDivider>().lastOrNull;
+    _turns = [
+      ...old,
+      // Phiên cũ có mốc ngày khác thì đánh dấu lại "hôm nay" cho phần đang chat
+      if (lastDivider != null && lastDivider.date != today) DateDivider(today),
+      for (final t in _turns)
+        if (t is! GreetingTurn) t,
+    ];
   }
 
   Future<void> _loadBudget() async {
