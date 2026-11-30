@@ -166,8 +166,9 @@ RestoredChat rebuildChat(
     final cards = isRec
         ? [for (final id in m.ids.take(kRestoredCards)) _card(id, recipes)]
         : const <CardSlot>[];
-    final actionable = i == actionableIndex && isRec;
-    if (actionable && cards.first is CardRecipe) {
+    // Chỉ hành động được khi món đầu còn tra được (không gỡ / lỗi).
+    final actionable = i == actionableIndex && isRec && cards.isNotEmpty && cards.first is CardRecipe;
+    if (actionable) {
       current = (cards.first as CardRecipe).r;
     }
     ChatRecipeInfo? info;

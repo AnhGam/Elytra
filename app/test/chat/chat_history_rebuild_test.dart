@@ -115,6 +115,15 @@ void main() {
     expect(recipeIdsIn(rows), {'a', 'b', 'c'});
   });
 
+  test('H16 món đầu đã gỡ hoặc lỗi: không hành động, currentRecipe null', () {
+    final rows = [botRow(intent: 'recommend', ids: ['x', 'b'], at: '2026-12-04T05:00:00Z')];
+    for (final bad in <LookupResult>[const LookupGone(), const LookupFailed()]) {
+      final r = rebuild(rows, {'x': bad, 'b': LookupFound(recipe(id: 'b'))});
+      expect(r.turns.whereType<AssistantTurn>().any((t) => t.actionable), isFalse);
+      expect(r.currentRecipe, isNull);
+    }
+  });
+
   test('H12 gợi ý hôm nay rồi đã ghi: không hành động', () {
     final rows = [
       botRow(intent: 'recommend', ids: ['a'], at: '2026-12-04T01:00:00Z'),
