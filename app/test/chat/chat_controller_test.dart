@@ -33,7 +33,7 @@ void main() {
     clock = DateTime.utc(2026, 12, 4, 19);
   });
 
-  ChatController make({RequestKeys? keys}) => ChatController(
+  ChatController make({RequestKeys? keys, LoggedSink? onLogged}) => ChatController(
       repo: repo,
       history: hist,
       meal: MealType.dinner,
@@ -41,10 +41,11 @@ void main() {
       keys: keys,
       slowAfter: const Duration(milliseconds: 5),
       historyGrace: Duration.zero,
-      onLogged: (i, b, m, r) {
-        loggedCalls.add((i, m));
-        return AddResult(item: i, budget: b, replayed: r);
-      });
+      onLogged: onLogged ??
+          (i, b, m, r) {
+            loggedCalls.add((i, m));
+            return AddResult(item: i, budget: b, replayed: r);
+          });
 
   test('C1 mở chat: không gọi send, gọi mealBudget 1 lần, chip mặc định', () async {
     final c = make();
@@ -524,5 +525,61 @@ void main() {
     expect(accepts.single.clientRequestId, isNotNull);
     expect(loggedCalls, hasLength(1));
     expect(c.quickChips, [QuickChip.suggest, QuickChip.soup, QuickChip.protein]);
+  });
+
+  test('dải "đã ghi" mất khi trò chuyện mới hoặc xoá lịch sử', () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([recommendWith('a'), reply(logged)]);
+    await c.suggest();
+    await c.accept();
+    expect(c.loggedKcal, 442);
+    c.newConversation();
+    expect(c.loggedKcal, isNull);
+    expect(c.loggedRemaining, isNull);
+
+    repo.replies.addAll([recommendWith('b'), reply(logged)]);
+    await c.suggest();
+    await c.accept();
+    expect(c.loggedKcal, isNotNull);
+    await c.clearHistory();
+    expect(c.loggedKcal, isNull);
+    expect(c.loggedRemaining, isNull);
+  });
+
+  test('ghi xong sau khi đã đổi bữa: vẫn ghi nhật ký, dải bữa mới không lấy số bữa cũ',
+      () async {
+    final c = make();
+    await c.init();
+    repo.replies.add(recommendWith('a'));
+    await c.suggest();
+    repo.gate = Completer();
+    repo.replies.add(reply(logged));
+    final f = c.accept();
+    await Future<void>.delayed(Duration.zero);
+    await c.changeMeal(MealType.snack);
+    repo.gate!.complete();
+    await f;
+    expect(loggedCalls.single.$2, MealType.dinner);
+    expect(c.loggedKcal, isNull);
+    expect(c.loggedRemaining, isNull);
+  });
+
+  test('ghi xong sau trò chuyện mới: không nối lại phiên cũ, không hiện dải', () async {
+    final c = make();
+    await c.init();
+    repo.replies.add(recommendWith('a'));
+    await c.suggest();
+    expect(c.sessionId, 'a1b2');
+    repo.gate = Completer();
+    repo.replies.add(reply(logged));
+    final f = c.accept();
+    await Future<void>.delayed(Duration.zero);
+    c.newConversation();
+    repo.gate!.complete();
+    await f;
+    expect(loggedCalls, hasLength(1));
+    expect(c.sessionId, isNull);
+    expect(c.loggedKcal, isNull);
   });
 }

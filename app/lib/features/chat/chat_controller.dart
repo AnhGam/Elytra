@@ -382,6 +382,8 @@ class ChatController extends ChangeNotifier {
     _lastAnswered = null;
     _lastFailed = null;
     _offline = false;
+    _loggedKcal = null;
+    _loggedRemaining = null;
   }
 
   /// Xoá lịch sử trên server; lỗi thì giữ nguyên màn và ném lại.
@@ -437,9 +439,11 @@ class ChatController extends ChangeNotifier {
   AddResult? _onReply(ChatReply reply, ChatRequest req, {required bool stale}) {
     // Phiên/bữa đã đổi trong lúc chờ: chỉ giữ lại kết quả ghi nhật ký (server đã ghi).
     if (stale && reply is! LoggedReply) return null;
-    _sessionId = reply.sessionId ?? _sessionId;
-    _lastWasOutOfScope = reply is OutOfScopeReply;
-    _lastAnswered = reply is AnsweredReply ? reply.intent : null;
+    if (!stale) {
+      _sessionId = reply.sessionId ?? _sessionId;
+      _lastWasOutOfScope = reply is OutOfScopeReply;
+      _lastAnswered = reply is AnsweredReply ? reply.intent : null;
+    }
     switch (reply) {
       case RecommendReply():
         _deactivateAll();
@@ -467,10 +471,14 @@ class ChatController extends ChangeNotifier {
         _turns = [..._turns, AssistantTurn.fromReply(reply, actionable: false)];
         return null;
       case LoggedReply():
-        _deactivateAll();
-        _currentRecipe = null;
-        _loggedKcal = reply.item.macros.kcal;
-        _loggedRemaining = reply.dayBudget.remaining.kcal;
+        // Request cũ (đã đổi bữa / phiên): dải "đã ghi" thuộc bữa đang chọn nên không
+        // đổi, thẻ hiện tại (nếu có) cũng giữ nguyên; nhật ký vẫn được cập nhật.
+        if (!stale) {
+          _deactivateAll();
+          _currentRecipe = null;
+          _loggedKcal = reply.item.macros.kcal;
+          _loggedRemaining = reply.dayBudget.remaining.kcal;
+        }
         _turns = [..._turns, AssistantTurn.fromReply(reply, actionable: false)];
         _keys.succeeded();
         return onLogged(reply.item, reply.dayBudget, req.meal, reply.replayed);
