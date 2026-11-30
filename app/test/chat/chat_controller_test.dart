@@ -388,4 +388,75 @@ void main() {
     await c.retry();
     expect(repo.sent[1].clientRequestId, isNot(repo.sent[2].clientRequestId));
   });
+
+  test('đổi bữa khi lịch sử đang tải: vẫn khôi phục nhưng thẻ hết hành động', () async {
+    hist.gate = Completer();
+    final card = SuggestedRecipe(
+        id: 'z',
+        title: 'Món z',
+        servings: 1,
+        prepMinutes: 1,
+        cookMinutes: 1,
+        kcal: 1,
+        proteinG: 1,
+        carbsG: 1,
+        fatG: 1);
+    hist.result = restoredWith(
+      sessionId: 'old',
+      rejectedIds: ['x'],
+      currentRecipe: card,
+      turns: [
+        const UserTurn('cũ'),
+        AssistantTurn(
+            kind: AssistantKind.recommend,
+            message: 'm',
+            cards: [CardRecipe(card)],
+            actionable: true),
+      ],
+    );
+    final c = make();
+    final f = c.init();
+    await Future<void>.delayed(Duration.zero);
+    await c.changeMeal(MealType.snack);
+    hist.gate!.complete();
+    await f;
+    expect(c.sessionId, 'old');
+    expect(c.turns, hasLength(2));
+    expect(c.turns.whereType<AssistantTurn>().where((t) => t.actionable), isEmpty);
+    expect(c.currentRecipe, isNull);
+    expect(c.rejectedIds, isEmpty);
+  });
+
+  test('lỗi mạng của request cũ sau đổi bữa: không đánh dấu failed, không retry',
+      () async {
+    final c = make();
+    await c.init();
+    repo.gate = Completer();
+    repo.replies.add(const ChatOffline());
+    final f = c.suggest();
+    await Future<void>.delayed(Duration.zero);
+    await c.changeMeal(MealType.snack);
+    repo.gate!.complete();
+    await f;
+    expect(c.turns.whereType<UserTurn>().where((u) => u.failed), isEmpty);
+    repo.gate = null;
+    expect(await c.retry(), isNull);
+    expect(repo.sent, hasLength(1));
+  });
+
+  test('RECIPE_NOT_FOUND của request cũ sau trò chuyện mới: không thêm notice',
+      () async {
+    final c = make();
+    await c.init();
+    repo.replies.add(recommendWith('a'));
+    await c.suggest();
+    repo.gate = Completer();
+    repo.replies.add(const ChatRecipeNotFound());
+    final f = c.howToCook();
+    await Future<void>.delayed(Duration.zero);
+    c.newConversation();
+    repo.gate!.complete();
+    await f;
+    expect(c.turns.single, isA<GreetingTurn>());
+  });
 }

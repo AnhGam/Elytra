@@ -183,18 +183,25 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> _loadHistory() async {
-    final epoch = _epoch;
+    final requestedMeal = _meal;
     try {
-      final r = await history.restore(today: isoDate(_now()), meal: _meal);
+      final r = await history.restore(today: isoDate(_now()), meal: requestedMeal);
       if (_disposed) return;
-      // Người dùng đã gửi tin (hoặc đổi bữa / trò chuyện mới) trước khi lịch sử về.
-      if (!_userActed && epoch == _epoch) {
+      // Chỉ bỏ khi người dùng đã gửi tin (hoặc mở trò chuyện mới) trước khi lịch sử về.
+      if (!_userActed) {
         _turns = r.turns.isEmpty ? [GreetingTurn(_meal)] : List.of(r.turns);
         _sessionId = r.sessionId;
-        _rejected
-          ..clear()
-          ..addAll(r.rejectedIds);
-        _currentRecipe = r.currentRecipe;
+        if (_meal == requestedMeal) {
+          _rejected
+            ..clear()
+            ..addAll(r.rejectedIds);
+          _currentRecipe = r.currentRecipe;
+        } else {
+          // Đã đổi bữa trong lúc tải: giữ lịch sử nhưng thẻ cũ không còn hành động.
+          _rejected.clear();
+          _currentRecipe = null;
+          _deactivateAll();
+        }
       }
       _historyState = LoadState.ready;
     } catch (_) {
@@ -325,7 +332,6 @@ class ChatController extends ChangeNotifier {
   // ---- Bữa / phiên ----
 
   Future<void> changeMeal(MealType m) async {
-    _userActed = true;
     _epoch++;
     _meal = m;
     _rejected.clear();
@@ -390,7 +396,7 @@ class ChatController extends ChangeNotifier {
       return _onReply(reply, req, stale: epoch != _epoch);
     } on ChatException catch (e) {
       if (_disposed) return null;
-      await _onError(e, req, isAccept: isAccept);
+      await _onError(e, req, isAccept: isAccept, stale: epoch != _epoch);
       return null;
     } catch (_) {
       if (_disposed) return null;
@@ -446,7 +452,15 @@ class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<void> _onError(ChatException e, ChatRequest req, {required bool isAccept}) async {
+  Future<void> _onError(ChatException e, ChatRequest req,
+      {required bool isAccept, required bool stale}) async {
+    // Lỗi của request cũ (đã đổi bữa / phiên): chỉ xử lý khoá, thiếu hồ sơ, đăng nhập.
+    if (stale &&
+        e is! ChatRateLimited &&
+        e is! ChatProfileMissing &&
+        e is! ChatUnauthorized) {
+      return;
+    }
     switch (e) {
       case ChatOffline():
         if (isAccept) _keys.markNetworkError();
