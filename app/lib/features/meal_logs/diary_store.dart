@@ -308,6 +308,17 @@ class DiaryStore extends ChangeNotifier {
     return r;
   }
 
+  /// Đưa món đã được ghi ở nơi khác (vd. Chat "Ăn món này") vào cache, cùng đường
+  /// cập nhật với [add]. Ngày thiếu thì lấy hôm nay, bữa thiếu thì lấy [meal].
+  /// Kết quả dùng được cho [undoAdd].
+  AddResult applyLogged(MealLogItem item, Budget budget,
+      {required MealType meal, bool replayed = false}) {
+    final date = item.date ?? _today;
+    _upsert(date, item, item.mealType ?? meal, budget);
+    _afterMutation(date);
+    return AddResult(item: item, budget: budget, replayed: replayed);
+  }
+
   /// Sửa lượng của món; lỗi thì ném và không đổi cache.
   /// [date]: ngày của món khi item không mang `date` (item lấy từ `GET ?date=`).
   Future<void> update(MealLogItem item,

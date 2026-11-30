@@ -8,6 +8,7 @@ import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import '../helpers/fake_meal_log_repository.dart';
 import '../helpers/fake_recipe_repository.dart';
@@ -136,11 +137,27 @@ void main() {
     expect(find.text('Thứ Tư, 11 tháng 11'), findsOneWidget);
   });
 
-  testWidgets('Trợ lý AI: snackbar Sắp có', (t) async {
-    await pumpDashboard(t);
+  testWidgets('Trợ lý AI mở /chat', (t) async {
+    final router = GoRouter(routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) => DiaryScope(
+          store: store,
+          child: RecipeScope(
+            catalog: RecipeCatalog(repo: recipeRepo),
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+      GoRoute(path: '/chat', builder: (_, _) => const Text('CHAT')),
+    ]);
+    addTearDown(router.dispose);
+    await t.pumpWidget(MaterialApp.router(routerConfig: router));
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Trợ lý AI'));
-    await t.pump();
-    expect(find.text('Sắp có'), findsOneWidget);
+    await t.pumpAndSettle();
+    expect(find.text('CHAT'), findsOneWidget);
+    expect(find.text('Sắp có'), findsNothing);
   });
 
   testWidgets('món đang chờ xoá bị trừ khỏi Dashboard', (t) async {

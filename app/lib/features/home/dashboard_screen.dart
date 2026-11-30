@@ -8,6 +8,7 @@ import 'package:elytra/core/greeting.dart';
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/core/vn_date.dart';
+import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/home/widgets/calorie_ring.dart';
 import 'package:elytra/features/home/widgets/macro_bar.dart';
 import 'package:elytra/features/home/widgets/meal_card.dart';
@@ -42,6 +43,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       unawaited(store.ensureHistory(r.from, r.to));
       // Hồ sơ chỉ để lấy tên; tải lỗi thì lời chào không có tên
       RecipeScope.maybeOf(context)?.ensureLoaded().catchError((Object _) {});
+      // Tải sẵn món yêu thích để tim trên các màn hiện đúng
+      unawaited(FavoritesScope.maybeOf(context)?.ensureLoaded());
     });
   }
 
@@ -138,9 +141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
-              onPressed: () => ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(const SnackBar(content: Text('Sắp có'))),
+              onPressed: () => context.push('/chat'),
               child: const Icon(Icons.auto_awesome),
             ),
       body: SafeArea(

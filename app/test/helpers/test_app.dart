@@ -1,4 +1,6 @@
 import 'package:elytra/core/router.dart';
+import 'package:elytra/features/chat/chat_repository.dart';
+import 'package:elytra/features/chat/chat_screen.dart';
 import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
@@ -8,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'fake_chat_history.dart';
+import 'fake_chat_repository.dart';
 import 'fake_favorites_repository.dart';
 import 'fake_meal_log_repository.dart';
 
@@ -24,6 +28,7 @@ class FakeAuth extends ChangeNotifier implements AuthGate {
 
 /// Dựng app với router thật, catalog riêng và trang chủ giả (không gọi Supabase).
 /// [store] null thì dùng store mới trên [FakeMealLogRepository], không hẹn giờ 0h.
+/// Màn `/chat` dùng repo và lịch sử giả (ngân sách bữa báo mất mạng).
 Future<GoRouter> pumpTestApp(
   WidgetTester t, {
   required AuthGate auth,
@@ -41,6 +46,13 @@ Future<GoRouter> pumpTestApp(
     auth: auth,
     initialLocation: initialLocation,
     homeBuilder: (_) => const Text('HOME'),
+    chatBuilder: (_, meal) => ChatScreen(
+      meal: meal,
+      repo: FakeChatRepository()..budgetError = const ChatOffline(),
+      history: FakeChatHistory(),
+      onUnauthorized: () async {},
+      animateTyping: false,
+    ),
   );
   addTearDown(router.dispose);
   await t.pumpWidget(MaterialApp.router(

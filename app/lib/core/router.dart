@@ -11,6 +11,7 @@ import 'package:elytra/features/auth/login_screen.dart';
 import 'package:elytra/features/auth/profile_gate.dart';
 import 'package:elytra/features/auth/register_screen.dart';
 import 'package:elytra/features/auth/reset_password_screen.dart';
+import 'package:elytra/features/chat/chat_screen.dart';
 import 'package:elytra/features/diary/diary_screen.dart';
 import 'package:elytra/features/home/dashboard_screen.dart';
 import 'package:elytra/features/meal_logs/log_meal_screen.dart';
@@ -70,10 +71,16 @@ const guestOnlyRoutes = {'/welcome', '/register', '/login'};
   return (meal: meal, date: date);
 }
 
+/// Đọc bữa của `/chat?meal=…`; sai hoặc thiếu thì lấy theo giờ [now].
+MealType parseChatMeal(Map<String, String> q, DateTime now) =>
+    MealType.values.asNameMap()[q['meal']] ?? mealTypeAt(now);
+
+/// [homeBuilder], [chatBuilder]: widget test thay màn thật (không gọi Supabase).
 GoRouter buildRouter({
   required AuthGate auth,
   String initialLocation = '/welcome',
   WidgetBuilder? homeBuilder,
+  Widget Function(BuildContext context, MealType meal)? chatBuilder,
 }) {
   final rootKey = GlobalKey<NavigatorState>();
   return GoRouter(
@@ -115,6 +122,15 @@ GoRouter buildRouter({
         builder: (_, state) {
           final p = parseLogParams(state.uri.queryParameters, vnNow());
           return LogMealScreen(meal: p.meal, date: p.date);
+        },
+      ),
+      // Chat AI: nằm trên root navigator để che thanh tab
+      GoRoute(
+        path: '/chat',
+        parentNavigatorKey: rootKey,
+        builder: (context, state) {
+          final meal = parseChatMeal(state.uri.queryParameters, vnNow());
+          return chatBuilder?.call(context, meal) ?? ChatScreen(meal: meal);
         },
       ),
       StatefulShellRoute.indexedStack(

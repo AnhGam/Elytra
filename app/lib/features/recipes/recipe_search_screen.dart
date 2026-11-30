@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:elytra/core/theme.dart';
+import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:elytra/features/recipes/recipe_query.dart';
@@ -48,7 +49,10 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     });
     // Tải sau frame đầu: catalog báo thay đổi ngay khi bắt đầu tải, không được gọi trong build
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _c.catalog.ensureLoaded();
+      if (!mounted) return;
+      _c.catalog.ensureLoaded();
+      // Tải sẵn món yêu thích để tim trên thẻ món hiện đúng
+      unawaited(FavoritesScope.maybeOf(context)?.ensureLoaded());
     });
   }
 
@@ -134,9 +138,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           floatingActionButton: FloatingActionButton(
-            onPressed: () =>
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('Sắp có'))),
+            onPressed: () => context.push('/chat'),
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.surface,
             shape: RoundedRectangleBorder(
