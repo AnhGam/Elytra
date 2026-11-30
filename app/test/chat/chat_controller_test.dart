@@ -612,4 +612,16 @@ void main() {
     expect(await c.retry(), isNull);
     expect(repo.sent, hasLength(2));
   });
+
+  test('ChatInvalid: bong bóng lỗi nhưng không cho Gửi lại', () async {
+    final c = make();
+    await c.init();
+    repo.replies.add(const ChatInvalid('message'));
+    await c.sendText('Món nước');
+    final u = c.turns.whereType<UserTurn>().last;
+    expect(u.failed, isTrue);
+    expect(c.canRetry(u), isFalse);
+    expect(await c.retry(), isNull);
+    expect(repo.sent, hasLength(1));
+  });
 }

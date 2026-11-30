@@ -511,7 +511,9 @@ class ChatController extends ChangeNotifier {
         if (conflict && isAccept) _keys.reset();
         _markFailed(req, rekey: conflict && isAccept);
       case ChatInvalid():
+        // Request sai thì gửi lại y nguyên vẫn sai: đánh dấu lỗi, không cho Gửi lại
         _markFailed(req);
+        _lastFailed = null;
       case ChatRateLimited(:final retryAfter):
         _lockedUntil = _now().add(retryAfter);
         _lockTimer?.cancel();
