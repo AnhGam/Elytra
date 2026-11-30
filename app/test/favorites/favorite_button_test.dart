@@ -31,6 +31,7 @@ void main() {
     await t.pumpWidget(wrapFav(const FavoriteButton(recipeId: 'a')));
     expect(find.bySemanticsLabel('Thêm vào yêu thích'), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+    expect(t.widget<Icon>(find.byIcon(Icons.favorite_border)).color, AppColors.textMuted);
     await t.tap(find.byType(FavoriteButton));
     await t.pump();
     expect(find.bySemanticsLabel('Bỏ yêu thích'), findsOneWidget);

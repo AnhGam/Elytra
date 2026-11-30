@@ -43,7 +43,7 @@ class FavoriteButton extends StatelessWidget {
     final fav = store.isFavorite(recipeId);
     final (Color bg, Color fg) = switch ((style, fav)) {
       (FavoriteStyle.light, true) => (Colors.transparent, AppColors.favorite),
-      (FavoriteStyle.light, false) => (Colors.transparent, AppColors.textSecondary),
+      (FavoriteStyle.light, false) => (Colors.transparent, AppColors.textMuted),
       (FavoriteStyle.onImage, true) => (AppColors.surface, AppColors.favorite),
       (FavoriteStyle.onImage, false) => (
           AppColors.textPrimary.withValues(alpha: 0.4),
