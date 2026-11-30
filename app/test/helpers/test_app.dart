@@ -1,4 +1,6 @@
 import 'package:elytra/core/router.dart';
+import 'package:elytra/features/favorites/favorites_scope.dart';
+import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
@@ -6,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'fake_favorites_repository.dart';
 import 'fake_meal_log_repository.dart';
 
 /// Trạng thái đăng nhập giả cho widget test.
@@ -26,11 +29,14 @@ Future<GoRouter> pumpTestApp(
   required AuthGate auth,
   required RecipeCatalog catalog,
   DiaryStore? store,
+  FavoritesStore? favorites,
   String initialLocation = '/recipes',
 }) async {
   final diary = store ??
       DiaryStore(repo: FakeMealLogRepository(), scheduleMidnight: false);
   if (store == null) addTearDown(diary.dispose);
+  final favs = favorites ?? FavoritesStore(repo: FakeFavoritesRepository());
+  if (favorites == null) addTearDown(favs.dispose);
   final router = buildRouter(
     auth: auth,
     initialLocation: initialLocation,
@@ -39,9 +45,12 @@ Future<GoRouter> pumpTestApp(
   addTearDown(router.dispose);
   await t.pumpWidget(MaterialApp.router(
     routerConfig: router,
-    builder: (context, child) => DiaryScope(
-      store: diary,
-      child: RecipeScope(catalog: catalog, child: child!),
+    builder: (context, child) => FavoritesScope(
+      store: favs,
+      child: DiaryScope(
+        store: diary,
+        child: RecipeScope(catalog: catalog, child: child!),
+      ),
     ),
   ));
   return router;
