@@ -26,6 +26,8 @@ class FavoritesStore extends ChangeNotifier {
   final Set<String> _busy = {};
   Future<void>? _flight;
   int _generation = 0; // tăng mỗi lần clear để bỏ kết quả về muộn
+  int _toggleSeq = 0; // đếm số lần bấm, để biết id nào được bấm sau khi một lượt tải bắt đầu
+  final Map<String, int> _toggledAt = {};
 
   FavoritesStatus get status => _status;
   /// Chỉ đọc: nơi gọi không sửa được trạng thái của store.
@@ -49,6 +51,7 @@ class FavoritesStore extends ChangeNotifier {
 
   Future<void> _load() {
     final gen = _generation;
+    final startSeq = _toggleSeq;
     if (_status != FavoritesStatus.ready) {
       _status = FavoritesStatus.loading;
       _notify();
@@ -63,13 +66,19 @@ class FavoritesStore extends ChangeNotifier {
           for (final r in rows)
             if (seen.add(r.recipeId)) r.recipeId,
         ];
-        // Id đang busy giữ trạng thái lạc quan hiện tại, bất kể kết quả tải.
-        final keepOn = [for (final id in _busy) if (_ids.contains(id)) id];
+        // Id đang busy, hoặc được bấm sau khi lượt tải này bắt đầu (kết quả tải
+        // có thể chụp trước lần bấm), giữ trạng thái hiện tại trên máy.
+        final keep = {
+          ..._busy,
+          for (final e in _toggledAt.entries)
+            if (e.value > startSeq) e.key,
+        };
+        final keepOn = [for (final id in keep) if (_ids.contains(id)) id];
         _ids = [
           for (final id in keepOn)
             if (!seen.contains(id)) id,
           for (final id in fetched)
-            if (!_busy.contains(id) || _ids.contains(id)) id,
+            if (!keep.contains(id) || _ids.contains(id)) id,
         ];
         _status = FavoritesStatus.ready;
       } catch (e) {
@@ -93,6 +102,7 @@ class FavoritesStore extends ChangeNotifier {
     final index = _ids.indexOf(id);
     final wasFavorite = index >= 0;
     _busy.add(id);
+    _toggledAt[id] = ++_toggleSeq;
     _ids = wasFavorite
         ? [for (final x in _ids) if (x != id) x]
         : [id, ..._ids];
@@ -149,6 +159,7 @@ class FavoritesStore extends ChangeNotifier {
     _generation++;
     _ids = const [];
     _busy.clear();
+    _toggledAt.clear();
     _flight = null;
     _status = FavoritesStatus.idle;
     _notify();

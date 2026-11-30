@@ -63,6 +63,22 @@ void main() {
     expect(s.isFavorite('x'), isFalse);
   });
 
+  test('lượt tải về muộn không ghi đè lần bấm tim đã xong trong lúc tải', () async {
+    repo.rows = [FavoriteRow(recipeId: 'a')];
+    await s.ensureLoaded();
+    repo.gates['fetch'] = Completer();
+    final f = s.refresh(); // ảnh chụp server lúc này: chỉ có a
+    await s.toggle('x'); // thích x xong trong lúc tải
+    await s.toggle('a'); // bỏ thích a xong trong lúc tải
+    repo.gates['fetch']!.complete();
+    await f;
+    expect(s.ids, ['x']);
+    // Lần tải sau (bắt đầu sau khi bấm) lại theo server như thường.
+    repo.rows = [FavoriteRow(recipeId: 'b')];
+    await s.refresh();
+    expect(s.ids, ['b']);
+  });
+
   test('toggle lạc quan; lỗi thì rollback và ném', () async {
     await s.ensureLoaded();
     repo.failOnce['add'] = const FavoriteOffline();
