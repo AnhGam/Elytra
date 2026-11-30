@@ -7,9 +7,11 @@ Elytra: app Android (Flutter) gợi ý dinh dưỡng và món ăn. Mọi con s�
 ## Bố cục repo
 
 - `app/` – ứng dụng Flutter (mọi lệnh `flutter` chạy trong thư mục này).
-- `supabase/` – back-end (migrations, Edge Functions). Back-end là **Supabase production**; nhánh này **KHÔNG sửa `supabase/`**.
-- `docs/api-contract.md` – đặc tả request/response của Edge Functions.
-- `/meal-logs` (nhật ký bữa ăn) và các RPC `search_recipes`, `search_dishes`, `search_ingredients` đặc tả ở `docs/api-contract.md` (mục 4) và `supabase/migrations/`.
+- `supabase/` – back-end chạy trên **Supabase production**: `migrations/` (DB, RPC, RLS), `functions/` (Edge Functions `calculate-bmr-tdee`, `meal-logs`, `recommend-ai`, `recipe-review-assist`; code dùng chung ở `_shared/`), `scripts/` (test + công cụ dữ liệu). Nhánh làm UI không sửa `supabase/`.
+- `docs/api-contract.md` – **đọc trước khi gọi back-end**: mục "Đọc nhanh" liệt kê mọi Edge Function, RPC, bảng app gọi được và quyền của app trên từng bảng. Chỉ ghi những gì đã chạy.
+- `docs/BACKEND_ROADMAP.md` – kế hoạch back-end còn lại (chưa làm; đừng coi là API đã có).
+- `docs/DEPLOYMENT.md` – checklist triển khai back-end (secrets, migration, deploy, cấu hình sau deploy).
+- `docs/week*/README.md` – back-end đã làm theo từng sprint (file nào, quyết định gì, cách test). Màn Chat AI: `docs/api-contract.md` mục 2 + `docs/week9-10/`.
 - `docs/design/sprint4/README.md` – thiết kế và quy ước màn hình Sprint 4 (Tìm kiếm món, Chi tiết món), kèm node Figma và ảnh trong `screens/`. Thiết kế triển khai đã duyệt: `docs/superpowers/specs/2026-10-28-recipe-search-detail-design.md`.
 - `docs/design/sprint5/README.md` – thiết kế và quy ước màn hình Sprint 5 (Dashboard, Ghi bữa ăn, Nhật ký), kèm node Figma và ảnh trong `screens/`. Thiết kế triển khai đã duyệt: `docs/superpowers/specs/2026-11-11-dashboard-diary-design.md`.
 
