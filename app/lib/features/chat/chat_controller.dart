@@ -440,7 +440,17 @@ class ChatController extends ChangeNotifier {
     final isAccept = req.acceptedRecipeId != null;
     try {
       final reply = await repo.send(req);
-      if (_disposed) return null;
+      if (_disposed) {
+        // Màn đã đóng nhưng server đã ghi món: nhật ký (sống ở gốc app) vẫn phải đổi số,
+        // không thì người dùng tưởng chưa ghi và ghi tay thêm lần nữa
+        if (reply is LoggedReply) {
+          _keys.succeeded();
+          try {
+            onLogged(reply.item, reply.dayBudget, req.meal, reply.replayed);
+          } catch (_) {}
+        }
+        return null;
+      }
       return _onReply(reply, req, stale: epoch != _epoch);
     } on ChatException catch (e) {
       if (_disposed) return null;

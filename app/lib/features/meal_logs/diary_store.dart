@@ -107,6 +107,10 @@ class DiaryStore extends ChangeNotifier {
   late String _today;
   int _generation = 0; // tăng mỗi lần clear để bỏ kết quả tải cũ
 
+  /// Đổi mỗi lần store bị xoá (đăng xuất / đổi user); nơi giữ kết quả về muộn
+  /// so với giá trị đã chụp để không ghi vào nhật ký của user khác.
+  int get generation => _generation;
+
   final Map<String, DayEntry> _days = {};
   final Map<String, Future<void>> _dayFlights = {};
   final Map<String, int> _dayTokens = {}; // chỉ lượt tải mới nhất của một ngày được ghi

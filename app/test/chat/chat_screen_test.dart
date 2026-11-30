@@ -14,6 +14,7 @@ import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
+import 'package:elytra/features/meal_logs/meal_log_models.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:elytra/features/recipes/widgets/skeletons.dart';
 import 'package:flutter/material.dart';
@@ -54,6 +55,7 @@ void main() {
   Future<void> pumpChat(
     WidgetTester t, {
     MealType meal = MealType.dinner,
+    Stream<String?>? users,
   }) async {
     // Màn cao để thẻ món, lưới hành động và "Món khác" cùng nằm trong khung
     t.view.physicalSize = const Size(390, 1600);
@@ -65,6 +67,7 @@ void main() {
       repo: mealRepo,
       now: () => DateTime.utc(2026, 12, 4, 19),
       scheduleMidnight: false,
+      userIdChanges: users,
     );
     addTearDown(diary.dispose);
     await t.pumpWidget(
@@ -508,5 +511,51 @@ void main() {
     expect(chatRepo.sent.last.acceptedRecipeId, '8f1c');
     expect(find.text('Đã thêm vào bữa tối'), findsOneWidget);
     mealRepo.gate!.complete();
+  });
+
+  group('Ăn món này về sau khi đóng màn', () {
+    List<String> dinnerIds() => [
+          for (final it in diary.day(diary.today).log?.meals[MealType.dinner]?.items ??
+              const <MealLogItem>[])
+            it.id,
+        ];
+
+    Future<void> acceptThenClose(WidgetTester t,
+        {Future<void> Function()? beforeReply}) async {
+      await diary.ensureDay(diary.today);
+      chatRepo.replies.addAll([reply(recommendOk), reply(loggedNoDateMeal)]);
+      await tapText(t, 'Gợi ý món');
+      chatRepo.gate = Completer<void>();
+      await t.tap(find.widgetWithText(FilledButton, 'Ăn món này'));
+      await t.pump();
+      await beforeReply?.call();
+      await t.pumpWidget(const SizedBox()); // đóng màn chat
+      mealRepo.gate = Completer<void>(); // giữ lượt tải lại ngày
+      chatRepo.gate!.complete();
+      await t.pump();
+    }
+
+    testWidgets('cùng user: nhật ký vẫn có món', (t) async {
+      await pumpChat(t);
+      await acceptThenClose(t);
+      expect(dinnerIds(), ['c2b4']);
+      mealRepo.gate!.complete();
+    });
+
+    testWidgets('đã đổi user: không ghi món vào nhật ký của user mới', (t) async {
+      final users = StreamController<String?>();
+      addTearDown(users.close);
+      await pumpChat(t, users: users.stream);
+      users.add('u1');
+      await t.pump();
+      await acceptThenClose(t, beforeReply: () async {
+        users.add('u2');
+        await t.pump();
+        // Ngày của user mới đã tải xong trước khi phản hồi cũ về
+        await diary.ensureDay(diary.today);
+      });
+      expect(dinnerIds(), isEmpty);
+      mealRepo.gate!.complete();
+    });
   });
 }

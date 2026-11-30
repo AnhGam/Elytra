@@ -97,14 +97,17 @@ class _ChatScreenState extends State<ChatScreen> {
       throw FlutterError('ChatScreen cần DiaryScope phía trên.');
     }
     _diary = diary;
+    final diaryGen = diary.generation;
     _catalog = _peek<RecipeScope, RecipeCatalog>(context);
     final favorites = _peek<FavoritesScope, FavoritesStore>(context);
     _controller = ChatController(
       repo: widget.repo ?? chatRepo,
       history: widget.history ?? _defaultHistory(),
       meal: widget.meal,
-      onLogged: (item, budget, meal, replayed) =>
-          diary.applyLogged(item, budget, meal: meal, replayed: replayed),
+      // Phản hồi có thể về sau khi màn đóng: user đã đổi thì không ghi vào nhật ký mới
+      onLogged: (item, budget, meal, replayed) => diary.generation == diaryGen
+          ? diary.applyLogged(item, budget, meal: meal, replayed: replayed)
+          : AddResult(item: item, budget: budget, replayed: replayed),
       onFavorites: favorites?.seed ?? (_) {},
       onUnauthorized: widget.onUnauthorized ?? authRepo.signOut,
     )..addListener(_onChanged);

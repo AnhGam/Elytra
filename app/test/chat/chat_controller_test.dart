@@ -662,4 +662,33 @@ void main() {
     expect(c.sessionId, 'a1b2');
     expect(c.currentRecipe!.id, 'b');
   });
+
+  test('đóng màn khi Ăn món này đang chờ: server ghi xong vẫn cập nhật nhật ký đúng 1 lần',
+      () async {
+    final c = make();
+    await c.init();
+    repo.replies.add(recommendWith('a'));
+    await c.suggest();
+    repo.gate = Completer();
+    repo.replies.add(reply(logged));
+    final f = c.accept();
+    await Future<void>.delayed(Duration.zero);
+    c.dispose();
+    repo.gate!.complete();
+    expect(await f, isNull);
+    expect(loggedCalls, hasLength(1));
+  });
+
+  test('đóng màn khi gợi ý đang chờ: kết quả không phải ghi món thì bỏ', () async {
+    final c = make();
+    await c.init();
+    repo.gate = Completer();
+    repo.replies.add(reply(recommendOk));
+    final f = c.suggest();
+    await Future<void>.delayed(Duration.zero);
+    c.dispose();
+    repo.gate!.complete();
+    await f;
+    expect(loggedCalls, isEmpty);
+  });
 }
