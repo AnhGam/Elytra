@@ -58,9 +58,17 @@ class FavoritesStore extends ChangeNotifier {
         final rows = await repo.fetch();
         if (gen != _generation) return;
         final seen = <String>{};
-        _ids = [
+        final fetched = [
           for (final r in rows)
             if (seen.add(r.recipeId)) r.recipeId,
+        ];
+        // Id đang busy giữ trạng thái lạc quan hiện tại, bất kể kết quả tải.
+        final keepOn = [for (final id in _busy) if (_ids.contains(id)) id];
+        _ids = [
+          for (final id in keepOn)
+            if (!seen.contains(id)) id,
+          for (final id in fetched)
+            if (!_busy.contains(id) || _ids.contains(id)) id,
         ];
         _status = FavoritesStatus.ready;
       } catch (e) {

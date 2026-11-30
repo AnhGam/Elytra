@@ -38,6 +38,31 @@ void main() {
     expect(s.ids, ['a']);
   });
 
+  test('refresh xong trước toggle: id đang busy giữ trạng thái lạc quan (thành công)', () async {
+    await s.ensureLoaded();
+    repo.gates['add'] = Completer();
+    final f = s.toggle('x');
+    await s.refresh(); // fetch trả rỗng, không chứa x
+    expect(s.isFavorite('x'), isTrue);
+    repo.gates['add']!.complete();
+    await f;
+    expect(s.isFavorite('x'), isTrue);
+    expect(s.isBusy('x'), isFalse);
+  });
+
+  test('refresh xong trước toggle: toggle lỗi thì hoàn tác về trước đó', () async {
+    await s.ensureLoaded();
+    repo.gates['add'] = Completer();
+    repo.failOnce['add'] = const FavoriteOffline();
+    final f = s.toggle('x');
+    final err = expectLater(f, throwsA(isA<FavoriteOffline>()));
+    await s.refresh();
+    expect(s.isFavorite('x'), isTrue);
+    repo.gates['add']!.complete();
+    await err;
+    expect(s.isFavorite('x'), isFalse);
+  });
+
   test('toggle lạc quan; lỗi thì rollback và ném', () async {
     await s.ensureLoaded();
     repo.failOnce['add'] = const FavoriteOffline();

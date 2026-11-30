@@ -16,9 +16,12 @@ class FakeFavoritesRepository implements FavoritesRepository {
   /// Nếu đặt, mọi lời gọi chờ đến khi gate hoàn tất.
   Completer<void>? gate;
 
+  /// Gate riêng theo thao tác (khoá `fetch` / `add` / `remove`); ưu tiên hơn [gate].
+  final Map<String, Completer<void>> gates = {};
+
   Future<void> _run(String op, String id) async {
     calls.add((op, id));
-    final g = gate;
+    final g = gates[op] ?? gate;
     if (g != null) await g.future;
     final err = failOnce.remove(op);
     if (err != null) throw err;
