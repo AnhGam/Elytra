@@ -261,6 +261,27 @@ void main() {
     expect(repo.sent[0], repo.sent[1]);
   });
 
+  test('canRetry: chỉ bong bóng lỗi mới nhất khi còn request lỗi', () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([const ChatOffline(), reply(recommendOk), const ChatOffline(), reply(recommendOk)]);
+    await c.sendText('Món nước');
+    final bubble = c.turns.whereType<UserTurn>().single;
+    expect(c.canRetry(bubble), isTrue);
+    // Hành động mới xoá request lỗi cũ: bong bóng cũ không còn gửi lại được.
+    await c.sendText('Món khô');
+    expect(c.canRetry(bubble), isFalse);
+    // Lỗi tiếp: chỉ bong bóng lỗi mới nhất gửi lại được.
+    await c.sendText('Món chay');
+    final failed = c.turns.whereType<UserTurn>().where((u) => u.failed).toList();
+    final latest = failed.last;
+    expect(c.canRetry(latest), isTrue);
+    expect(c.canRetry(bubble), isFalse);
+    await c.retry();
+    expect(c.canRetry(latest), isFalse);
+    expect(c.turns.whereType<UserTurn>().any((u) => c.canRetry(u)), isFalse);
+  });
+
   test('retry khi không có gì lỗi: null, không gửi', () async {
     final c = make();
     await c.init();

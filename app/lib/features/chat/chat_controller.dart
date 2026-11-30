@@ -308,6 +308,14 @@ class ChatController extends ChangeNotifier {
             date: isoDate(_now()))),
       );
 
+  /// Bong bóng user lỗi có được bấm "Gửi lại" không: chỉ bong bóng lỗi mới nhất
+  /// (so theo định danh), khi còn request lỗi chờ gửi lại và đang gửi được.
+  bool canRetry(UserTurn t) {
+    if (_lastFailed == null || !canSend || !t.failed) return false;
+    final i = _turns.lastIndexWhere((x) => x is UserTurn && x.failed);
+    return i >= 0 && identical(_turns[i], t);
+  }
+
   /// Gửi lại đúng request đã lỗi, không thêm tin user mới.
   Future<AddResult?> retry() async {
     final f = _lastFailed;
