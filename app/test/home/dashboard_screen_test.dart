@@ -1,4 +1,7 @@
 import 'package:elytra/core/meal_time.dart';
+import 'package:elytra/features/favorites/favorites_repository.dart';
+import 'package:elytra/features/favorites/favorites_scope.dart';
+import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/home/dashboard_screen.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
@@ -10,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../helpers/fake_favorites_repository.dart';
 import '../helpers/fake_meal_log_repository.dart';
 import '../helpers/fake_recipe_repository.dart';
 import '../helpers/meal_log_fixtures.dart';
@@ -181,5 +185,36 @@ void main() {
     await pumpDashboard(t, width: 320);
     expect(t.takeException(), isNull);
     expect(find.text('7 ngày qua'), findsOneWidget);
+  });
+  testWidgets('bấm tim ở nơi khác không dựng lại Dashboard; vẫn tải sẵn món yêu thích', (t) async {
+    final favRepo = FakeFavoritesRepository()..rows = [FavoriteRow(recipeId: 'a')];
+    final favs = FavoritesStore(repo: favRepo);
+    addTearDown(favs.dispose);
+    await t.pumpWidget(MaterialApp(
+      home: FavoritesScope(
+        store: favs,
+        child: DiaryScope(
+          store: store,
+          child: RecipeScope(
+            catalog: RecipeCatalog(repo: recipeRepo),
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(favs.ids, ['a']);
+
+    final rebuilt = <Widget>[];
+    final old = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e.widget);
+    try {
+      await favs.toggle('b');
+      await t.pump();
+    } finally {
+      debugOnRebuildDirtyWidget = old;
+    }
+    expect(favs.isFavorite('b'), isTrue);
+    expect(rebuilt.whereType<DashboardScreen>(), isEmpty);
   });
 }

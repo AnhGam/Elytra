@@ -43,8 +43,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       unawaited(store.ensureHistory(r.from, r.to));
       // Hồ sơ chỉ để lấy tên; tải lỗi thì lời chào không có tên
       RecipeScope.maybeOf(context)?.ensureLoaded().catchError((Object _) {});
-      // Tải sẵn món yêu thích để tim trên các màn hiện đúng
-      unawaited(FavoritesScope.maybeOf(context)?.ensureLoaded());
+      // Tải sẵn món yêu thích để tim trên các màn hiện đúng. Chỉ lấy store, không
+      // đăng ký theo dõi: Dashboard không hiện tim nên không cần dựng lại khi bấm tim.
+      unawaited(context
+          .getInheritedWidgetOfExactType<FavoritesScope>()
+          ?.notifier
+          ?.ensureLoaded());
     });
   }
 
