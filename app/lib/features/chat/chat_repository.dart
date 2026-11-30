@@ -89,6 +89,8 @@ ChatException mapChatError(Object e) {
     final code = err?['code'] is String ? err!['code'] as String : null;
     final message = err?['message'] is String ? err!['message'] as String : null;
     final field = err?['field'] is String ? err!['field'] as String : null;
+    // Mọi 401 đều là chưa đăng nhập / phiên hết hạn, bất kể error.code.
+    if (e.status == 401) return const ChatUnauthorized();
     switch (code) {
       case 'RATE_LIMITED':
         return ChatRateLimited(_retryAfter(err, root));
@@ -101,7 +103,6 @@ ChatException mapChatError(Object e) {
       case 'VALIDATION_ERROR':
         return ChatInvalid(field);
     }
-    if (code == null && e.status == 401) return const ChatUnauthorized();
     return ChatFailed(code, message);
   }
   // ClientException (http) nhận diện qua tên để khỏi import thêm gói.

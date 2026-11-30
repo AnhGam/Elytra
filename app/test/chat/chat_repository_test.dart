@@ -45,6 +45,7 @@ void main() {
     expect(mapChatError(fx({'error': {'code': 'UNAUTHORIZED'}}, 401)),
         isA<ChatUnauthorized>());
     expect(mapChatError(fx('x', 401)), isA<ChatUnauthorized>());
+    expect(mapChatError(fx({'error': {'code': 'FORBIDDEN'}}, 401)), isA<ChatUnauthorized>());
     expect(
         (mapChatError(fx({'error': {'code': 'VALIDATION_ERROR', 'field': 'message'}}))
                 as ChatInvalid)
