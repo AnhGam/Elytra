@@ -66,4 +66,14 @@ void main() {
     expect(kids[0].style, base);
     expect(kids[1].style!.fontWeight, FontWeight.w700);
   });
+
+  test('một sao giữa chữ giữ nguyên (ranh giới từ)', () {
+    expect(runs('a*b*c'), [t('a*b*c', false)]);
+    expect(runs('2*3*4 = 24'), [t('2*3*4 = 24', false)]);
+    expect(runs('món*ngon*'), [t('món*ngon*', false)]);
+    expect(runs('*đậm*à'), [t('*đậm*à', false)]);
+    // Ranh giới là dấu câu / khoảng trắng thì vẫn bỏ dấu sao
+    expect(runs('(*Ít dầu*), nhé'), [t('(Ít dầu), nhé', false)]);
+    expect(runs('*ổn*.'), [t('ổn.', false)]);
+  });
 }

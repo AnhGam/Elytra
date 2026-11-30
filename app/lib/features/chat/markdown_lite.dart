@@ -32,8 +32,12 @@ class MdBlock {
 
 final _bulletRe = RegExp(r'^[-•*]\s+(.*)$');
 final _headingRe = RegExp(r'^#{1,3}\s+(.*)$');
-// `*chữ*`: không có khoảng trắng ngay trong hai dấu sao và không thuộc `**`.
-final _emphasisRe = RegExp(r'(?<!\*)\*(?=[^\s*])([^*]*?[^\s*])\*(?!\*)');
+// `*chữ*`: không có khoảng trắng ngay trong hai dấu sao, không thuộc `**`, và nằm ở
+// ranh giới từ (trước sao mở / sau sao đóng không phải chữ, số) để `a*b*c` giữ nguyên.
+final _emphasisRe = RegExp(
+  r'(?<![\p{L}\p{M}\p{N}*])\*(?=[^\s*])([^*]*?[^\s*])\*(?![\p{L}\p{M}\p{N}*])',
+  unicode: true,
+);
 final _numberedRe = RegExp(r'^(\d+\.)\s+(.*)$');
 
 List<MdBlock> parseMarkdownLite(String s) {
