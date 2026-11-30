@@ -203,7 +203,13 @@ void main() {
     chatRepo.replies.add(const ChatRateLimited(Duration(seconds: 720)));
     await tapText(t, 'Gợi ý món');
     expect(find.text('Bạn đã hỏi 30 lần trong 1 giờ qua.'), findsOneWidget);
-    expect(find.textContaining('còn 12 phút'), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp(r'^Thử lại sau \d{2}:\d{2} \(còn 12 phút\)\. Bạn vẫn xem được'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining(RegExp(r'^Thử lại sau \d{2}:\d{2}$')), findsOneWidget);
     expect(find.textContaining('Thử lại sau'), findsWidgets);
     expect(find.byIcon(Icons.lock), findsOneWidget);
     expect(find.byType(TextField), findsNothing);

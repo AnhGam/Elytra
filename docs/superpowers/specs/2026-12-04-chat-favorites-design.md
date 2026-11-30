@@ -364,7 +364,7 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
 | 08 | `fallback` | Ghi chú ⓘ |
 | 09 | `out_of_scope` | Bubble + chip đúng chủ đề |
 | 10 | Sau "Ăn món này" | Bubble xác nhận, snackbar "Đã thêm vào bữa … · Hoàn tác" (4 s) |
-| 11 | 429 | Banner "Bạn đã hỏi 30 lần trong 1 giờ. Thử lại sau 12 phút", đếm ngược theo phút (dưới 1 phút thì theo giây); ô nhập Khoá |
+| 11 | 429 | Banner "Bạn đã hỏi 30 lần trong 1 giờ qua." + "Thử lại sau HH:mm (còn N phút). Bạn vẫn xem được các món ở trên."; HH:mm = `vnNow()` lúc nhận 429 + `retry_after_seconds` (`lockedUntil`); "còn N phút" đếm ngược mỗi giây, làm tròn lên, dưới 1 phút thì "còn N giây". Ô nhập Khoá với chữ "Thử lại sau HH:mm" |
 | 12 | Mất mạng / lỗi | Bubble user có ⚠ + "Gửi lại" |
 | 13 | `PROFILE_NOT_FOUND` | Khối "Khai báo thể trạng" thay cho chip; ô nhập Khoá |
 | 15 | Chọn bữa | Sheet 4 bữa, bữa đang chọn có dấu ✓. Dòng phụ: bữa đã ghi "Đã ghi X kcal" (từ `DiaryStore`); bữa chưa ghi gọi `mealBudget` song song khi mở sheet (không tốn lượt AI; bữa đang chọn dùng lại số đã có) rồi hiện "Khoảng X kcal", đang tải thì khối tĩnh, lỗi thì bỏ dòng phụ của riêng bữa đó |
