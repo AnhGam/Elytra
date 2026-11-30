@@ -50,9 +50,13 @@ class FavoriteButton extends StatelessWidget {
           AppColors.surface,
         ),
     };
+    // Node riêng (không gộp vào header app bar / thẻ món) và tự mang hành động tap,
+    // vì excludeSemantics bỏ luôn semantics của InkWell bên dưới
     return Semantics(
+      container: true,
       button: true,
       label: fav ? 'Bỏ yêu thích' : 'Thêm vào yêu thích',
+      onTap: () => _toggle(context),
       excludeSemantics: true,
       child: SizedBox.square(
         dimension: 48,

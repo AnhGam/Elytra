@@ -39,6 +39,36 @@ void main() {
     expect(favRepo.calls, [('add', 'a')]);
   });
 
+  testWidgets('semantics: nút riêng có hành động tap, không gộp vào cha', (t) async {
+    final semantics = t.ensureSemantics();
+    // Cha là một node header (như phần ảnh của app bar Chi tiết món)
+    await t.pumpWidget(wrapFav(
+      Semantics(
+        container: true,
+        header: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Cá basa kho tộ'),
+            const FavoriteButton(recipeId: 'a'),
+          ],
+        ),
+      ),
+    ));
+    expect(
+      t.getSemantics(find.byType(FavoriteButton)),
+      matchesSemantics(
+        label: 'Thêm vào yêu thích',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+    t.semantics.tap(find.semantics.byLabel('Thêm vào yêu thích'));
+    await t.pump();
+    expect(store.isFavorite('a'), isTrue);
+    semantics.dispose();
+  });
+
   testWidgets('vùng chạm 48 × 48', (t) async {
     await t.pumpWidget(wrapFav(const FavoriteButton(recipeId: 'a')));
     expect(t.getSize(find.byType(FavoriteButton)), const Size(48, 48));
