@@ -48,14 +48,9 @@ _Msg? _parse(Object? raw) {
   final t = at is String ? DateTime.tryParse(at) : null;
   if (t == null) return null;
   final metaRaw = raw['metadata'];
-  final Map<String, dynamic> meta;
-  if (metaRaw is Map) {
-    meta = Map<String, dynamic>.from(metaRaw);
-  } else if (metaRaw == null && role == 'user') {
-    meta = const {};
-  } else {
-    return null;
-  }
+  // metadata null hoặc không phải object: bỏ tin (spec §5.4), kể cả tin user
+  if (metaRaw is! Map) return null;
+  final meta = Map<String, dynamic>.from(metaRaw);
   return _Msg(
     isUser: role == 'user',
     content: content,
@@ -198,7 +193,8 @@ RestoredChat rebuildChat(
   if (lastUserRec >= 0 && msgs[lastUserRec].date == today) {
     var paired = true;
     for (var i = lastUserRec + 1; i < msgs.length; i++) {
-      if (!msgs[i].isUser) {
+      // Chỉ ghép với tin trợ lý được dựng thành lượt (bỏ dòng không nhận ra)
+      if (!msgs[i].isUser && _kind(msgs[i]) != null) {
         paired = mealMatches(msgs[i]);
         break;
       }

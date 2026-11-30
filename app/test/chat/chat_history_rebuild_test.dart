@@ -184,4 +184,25 @@ void main() {
     await loader.deleteAll();
     expect(hr.deleteCalls, 1);
   });
+
+  test('tin user có metadata null bị bỏ qua (spec §5.4)', () {
+    final rows = [
+      {'role': 'user', 'content': 'lạ', 'metadata': null, 'created_at': '2026-12-04T05:00:00Z'},
+      userRow('Gợi ý món', at: '2026-12-04T05:00:01Z', intent: 'recommend'),
+      botRow(intent: 'recommend', ids: ['a'], at: '2026-12-04T05:00:05Z'),
+    ];
+    final r = rebuild(rows, found(['a']));
+    expect(r.turns.whereType<UserTurn>().map((u) => u.text), ['Gợi ý món']);
+  });
+
+  test('ghép rejected bỏ qua dòng trợ lý không nhận ra', () {
+    final rows = [
+      userRow('', at: '2026-12-04T05:00:00Z', intent: 'recommend', rejected: ['x']),
+      // Dòng lạ (intent không biết) mang bữa khác: không được dùng để ghép
+      botRow(intent: 'unknown', mealType: 'dinner', at: '2026-12-04T05:00:03Z'),
+      botRow(intent: 'recommend', ids: ['a'], mealType: 'lunch', at: '2026-12-04T05:00:05Z'),
+    ];
+    final r = rebuild(rows, found(['a']));
+    expect(r.rejectedIds, ['x']);
+  });
 }
