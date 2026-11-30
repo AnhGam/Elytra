@@ -258,9 +258,10 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
 
 ### 5.6 `markdown_lite.dart`
 
-- Chỉ nhận ba cú pháp: `**đậm**`, dòng bắt đầu bằng `- ` hoặc `• ` (vẽ thành "• ") và `1. ` (giữ số). Dòng trống tách đoạn.
-- Mọi thứ khác (`*`, `_`, `#`, link, bảng) hiện nguyên văn.
-- `**` lẻ (không có cặp) hiện nguyên văn; `**` lồng nhau xử lý theo cặp từ trái sang phải. Chuỗi rỗng thì không có khối nào.
+- Nhận các cú pháp: `**đậm**`; dòng bắt đầu bằng `- `, `* ` hoặc `• ` (vẽ thành "• "); `1. ` (giữ số); dòng bắt đầu bằng `# `, `## ` hoặc `### ` (bỏ dấu `#`, cả dòng in đậm, là một đoạn văn); `*chữ*` (cặp một dấu sao, không có khoảng trắng ngay trong hai dấu sao, không thuộc `**`) hiện thành chữ thường, bỏ dấu sao. Dòng trống tách đoạn.
+- Lý do: prompt Gemini trong `chat.ts` chỉ ghi "Markdown" nên Gemini hay trả bullet `* ` và `*nghiêng*`.
+- Mọi thứ khác (`_`, `####`, link, bảng, `5 * 3 = 15`) hiện nguyên văn.
+- `**` lẻ (không có cặp) hiện nguyên văn; `**` lồng nhau xử lý theo cặp từ trái sang phải. Khối không còn chữ nào (vd. dòng `****`) bị bỏ. Chuỗi rỗng thì không có khối nào.
 - API: `List<MdBlock> parseMarkdownLite(String s)`, mỗi `MdBlock` có `kind` (`paragraph` | `bullet` | `numbered`), `marker?` và `List<MdRun>` (`text`, `bold`). `TextSpan toSpan(MdBlock, TextStyle base)`. Logic thuần, test được không cần widget.
 
 ### 5.7 `RecipeLookup` (`features/recipes/recipe_lookup.dart`)

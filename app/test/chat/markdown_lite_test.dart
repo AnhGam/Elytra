@@ -35,7 +35,28 @@ void main() {
   test('chuỗi rỗng, dòng trống, ký tự lạ', () {
     expect(parseMarkdownLite(''), isEmpty);
     expect(parseMarkdownLite('a\n\nb'), hasLength(2));
-    expect(runs('# tiêu đề _x_ [link](u)'), [t('# tiêu đề _x_ [link](u)', false)]);
+    expect(runs('#tiêu đề _x_ [link](u)'), [t('#tiêu đề _x_ [link](u)', false)]);
+  });
+  test('bullet dấu sao, đậm, nghiêng một sao, phép nhân', () {
+    final b = parseMarkdownLite('* a');
+    expect(b.single.kind, MdKind.bullet);
+    expect(b.single.marker, '•');
+    expect(b.single.runs, [t('a', false)]);
+    expect(runs('**b**'), [t('b', true)]);
+    expect(runs('*c*'), [t('c', false)]);
+    expect(runs('x *c d* y'), [t('x c d y', false)]);
+    expect(runs('5 * 3 = 15'), [t('5 * 3 = 15', false)]);
+  });
+  test('tiêu đề #, ##, ### thành một dòng đậm', () {
+    expect(runs('### Tiêu đề'), [t('Tiêu đề', true)]);
+    expect(runs('# A'), [t('A', true)]);
+    expect(runs('## **B** c'), [t('B c', true)]);
+    expect(parseMarkdownLite('### x').single.kind, MdKind.paragraph);
+    expect(runs('#### bốn'), [t('#### bốn', false)]);
+  });
+  test('khối rỗng bị bỏ', () {
+    expect(parseMarkdownLite('****'), isEmpty);
+    expect(parseMarkdownLite('a\n****\nb'), hasLength(2));
   });
   test('mdToSpan: đậm dùng w700', () {
     const base = TextStyle(fontSize: 14);
