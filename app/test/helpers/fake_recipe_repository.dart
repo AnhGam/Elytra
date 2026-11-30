@@ -15,6 +15,9 @@ class FakeRecipeRepository implements RecipeRepository {
   // Khác null thì chỉ các hàm của catalog (món, hồ sơ, dị ứng) ném lỗi; fetchDetail vẫn chạy.
   Object? failCatalogWith;
   int fetchAllCalls = 0;
+  // Ghi lại mỗi lần gọi fetchDetail; failDetail: các id luôn ném lỗi.
+  List<String> detailCalls = [];
+  Set<String> failDetail = {};
 
   Future<T> _run<T>(T Function() body) {
     final e = failWith;
@@ -35,7 +38,11 @@ class FakeRecipeRepository implements RecipeRepository {
   }
 
   @override
-  Future<RecipeDetail?> fetchDetail(String id) => _run(() => details[id]);
+  Future<RecipeDetail?> fetchDetail(String id) {
+    detailCalls.add(id);
+    if (failDetail.contains(id)) return Future.error(Exception('detail $id'));
+    return _run(() => details[id]);
+  }
 
   @override
   Future<UserNutritionProfile?> fetchProfile() => _runCatalog(() => profile);

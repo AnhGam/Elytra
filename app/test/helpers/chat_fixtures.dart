@@ -1,6 +1,9 @@
 // JSON mẫu theo docs/api-contract.md mục 2.5, dùng cho test chat.
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/features/chat/chat_models.dart';
+import 'package:elytra/features/recipes/recipe_lookup.dart';
+
+import 'recipe_fixtures.dart';
 
 Map<String, dynamic> _binRieu() => {
       'id': '8f1c',
@@ -236,3 +239,45 @@ RestoredChat restoredWith({
       rejectedIds: rejectedIds,
       currentRecipe: currentRecipe,
     );
+
+/// Kết quả tra món: mọi id đều tìm thấy.
+Map<String, LookupResult> found(List<String> ids) =>
+    {for (final id in ids) id: LookupFound(recipe(id: id))};
+
+/// Dòng chat_messages của người dùng.
+Map<String, dynamic> userRow(String content,
+        {required String at, String? intent, List<String>? rejected}) =>
+    {
+      'role': 'user',
+      'content': content,
+      'created_at': at,
+      'metadata': {'intent': ?intent},
+      'rejected_recipe_ids': ?rejected,
+    };
+
+/// Dòng chat_messages của trợ lý.
+Map<String, dynamic> botRow({
+  String? intent,
+  List<String>? ids,
+  String? mealType,
+  String? budgetStatus,
+  String? recipeId,
+  bool fallback = false,
+  String? loggedItemId,
+  required String at,
+  String content = 'Trả lời',
+}) =>
+    {
+      'role': 'assistant',
+      'content': content,
+      'created_at': at,
+      'suggested_recipe_ids': ?ids,
+      'metadata': {
+        'intent': ?intent,
+        'meal_type': ?mealType,
+        'budget_status': ?budgetStatus,
+        'recipe_id': ?recipeId,
+        if (fallback) 'fallback': true,
+        'logged_item_id': ?loggedItemId,
+      },
+    };

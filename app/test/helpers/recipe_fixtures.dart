@@ -43,3 +43,7 @@ Recipe recipe({
       allergenIds: allergens,
       condimentAllergenIds: condiment,
     );
+
+// Chi tiết món tối thiểu cho test.
+RecipeDetail detail({required String id}) =>
+    RecipeDetail(recipe: recipe(id: id), ingredients: const [], steps: const []);
