@@ -24,10 +24,9 @@ class FavoriteFailed extends FavoriteException {
 Object? mapFavoriteError(Object e) {
   if (e is FavoriteException) return e;
   if (e is PostgrestException) {
-    if (e.code == '23505') return null;
-    if ((e.code ?? '').contains('409') || (e.details?.toString() ?? '').contains('409')) {
-      return null;
-    }
+    // 23505: trùng khoá; '409': postgrest đặt mã HTTP vào code khi body không phải JSON.
+    // So đúng mã, không tìm chuỗi con (UUID trong details có thể chứa "409").
+    if (e.code == '23505' || e.code == '409') return null;
   }
   if (e is SocketException || e is TimeoutException) {
     return const FavoriteOffline();
