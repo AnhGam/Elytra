@@ -14,6 +14,13 @@ String lockRemainingLabel(Duration d) {
 String clockLabel(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+/// Giờ mở khoá "11:48" từ giờ VN, làm tròn lên phút: lẻ giây thì hiện phút sau,
+/// để người dùng không thử lại lúc vẫn còn khoá.
+String unlockClockLabel(DateTime t) {
+  final odd = t.second > 0 || t.millisecond > 0 || t.microsecond > 0;
+  return clockLabel(odd ? t.add(const Duration(minutes: 1)) : t);
+}
+
 /// Banner đầu hội thoại khi không tải được lịch sử (khung 00d); vẫn chat được.
 class HistoryErrorBanner extends StatelessWidget {
   const HistoryErrorBanner({super.key, required this.onRetry});
@@ -88,7 +95,7 @@ class RateLimitBanner extends StatelessWidget {
       iconColor: AppColors.onErrorContainer,
       title: 'Bạn đã hỏi 30 lần trong 1 giờ qua.',
       body:
-          'Thử lại sau ${clockLabel(until)} (${lockRemainingLabel(remaining)}). '
+          'Thử lại sau ${unlockClockLabel(until)} (${lockRemainingLabel(remaining)}). '
           'Bạn vẫn xem được các món ở trên.',
       color: AppColors.onErrorContainer,
     );

@@ -50,6 +50,13 @@ void main() {
     expect(clockLabel(DateTime.utc(2026, 12, 4, 9, 5)), '09:05');
   });
 
+  test('unlockClockLabel: giờ mở khoá làm tròn lên phút (không báo sớm hơn lúc mở)', () {
+    expect(unlockClockLabel(DateTime.utc(2026, 12, 4, 9, 5)), '09:05');
+    expect(unlockClockLabel(DateTime.utc(2026, 12, 4, 9, 5, 1)), '09:06');
+    expect(unlockClockLabel(DateTime.utc(2026, 12, 4, 9, 5, 0, 1)), '09:06');
+    expect(unlockClockLabel(DateTime.utc(2026, 12, 4, 23, 59, 30)), '00:00');
+  });
+
   group('BudgetStrip', () {
     Future<void> pump(WidgetTester t, Widget w) => t.pumpWidget(_wrap(w));
 

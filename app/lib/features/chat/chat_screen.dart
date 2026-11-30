@@ -326,7 +326,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final String? lockedText = c.profileMissing
             ? 'Khai báo thể trạng để bắt đầu'
             : (remaining != null && until != null)
-            ? 'Thử lại sau ${clockLabel(until)}'
+            ? 'Thử lại sau ${unlockClockLabel(until)}'
             : null;
         return Scaffold(
           backgroundColor: AppColors.background,
