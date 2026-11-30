@@ -63,6 +63,10 @@ void main() {
         ),
       );
       expect(find.textContaining('Bữa tối · khoảng 150 kcal'), findsOneWidget);
+      expect(
+        find.textContaining('không dồn hết phần calo bữa trước ăn thiếu'),
+        findsOneWidget,
+      );
       expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
       await pump(
         t,

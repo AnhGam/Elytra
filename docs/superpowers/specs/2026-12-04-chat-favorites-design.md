@@ -324,7 +324,7 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
 - **App bar**: ←, "Trợ lý Elytra", dòng phụ "Gợi ý cho bữa trưa ▾". Bấm dòng phụ mở sheet 4 bữa (khung 15). Menu ⋮ có "Cuộc trò chuyện mới" và "Xoá lịch sử chat" (khung 00e); chọn xoá thì hiện hộp xác nhận (khung 00f).
 - **`BudgetStrip`**, nền `primarySurface`:
   - Bình thường: "Bữa trưa · khoảng 700 kcal · còn 1.218 kcal hôm nay".
-  - Nhắc (`low`/`capped`): thêm một dòng nền `carbsContainer`.
+  - Nhắc (`low`/`capped`): cả dải nền `carbsContainer`, icon ⚠, chữ `onCarbsContainer`. Chữ phụ: `low` "nên chọn món nhẹ", `capped` "không dồn hết phần calo bữa trước ăn thiếu".
   - Đạt mục tiêu: dùng biến thể riêng.
   - Sau "Ăn món này": "Bữa … · đã ghi X kcal · còn Y kcal hôm nay".
   - Đang tải: khối tĩnh. Lỗi: ẩn dải.

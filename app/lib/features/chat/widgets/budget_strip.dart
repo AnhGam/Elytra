@@ -76,7 +76,7 @@ class BudgetStrip extends StatelessWidget {
         mainColor: AppColors.onCarbsContainer,
         sub: b.status == BudgetStatus.low
             ? 'nên chọn món nhẹ'
-            : 'đã giới hạn ở mức vừa đủ',
+            : 'không dồn hết phần calo bữa trước ăn thiếu',
         subColor: AppColors.onCarbsContainer,
       ),
       BudgetStatus.ok => _Strip(
