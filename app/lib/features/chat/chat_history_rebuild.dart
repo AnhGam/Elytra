@@ -129,16 +129,20 @@ RestoredChat rebuildChat(
   for (var i = 0; i < msgs.length; i++) {
     if (!msgs[i].isUser && !msgs[i].logged && msgs[i].intent == 'recommend') latestRec = i;
   }
-  var loggedAfter = false;
+  // Sau lượt đó đã ghi món hoặc có lượt ngoài phạm vi thì thẻ mất hành động, như
+  // lúc chat trực tiếp.
+  var closedAfter = false;
   if (latestRec >= 0) {
     for (var i = latestRec + 1; i < msgs.length; i++) {
-      if (!msgs[i].isUser && msgs[i].logged) loggedAfter = true;
+      final m = msgs[i];
+      if (m.isUser) continue;
+      if (m.logged || _kind(m) == AssistantKind.outOfScope) closedAfter = true;
     }
   }
   final actionableIndex = latestRec >= 0 &&
           msgs[latestRec].date == today &&
           mealMatches(msgs[latestRec]) &&
-          !loggedAfter
+          !closedAfter
       ? latestRec
       : -1;
 

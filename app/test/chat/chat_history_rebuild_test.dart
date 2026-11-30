@@ -252,4 +252,23 @@ void main() {
     expect(r.turns.whereType<AssistantTurn>().where((t) => t.actionable).single.recipeId, 'b');
     expect(r.currentRecipe!.id, 'b');
   });
+  test('ngoài phạm vi sau lượt gợi ý: thẻ không còn hành động (khớp lúc chat trực tiếp)', () {
+    final rows = [
+      botRow(intent: 'recommend', ids: ['a'], at: '2026-12-04T05:00:00Z'),
+      botRow(intent: 'out_of_scope', at: '2026-12-04T05:01:00Z'),
+    ];
+    final r = rebuild(rows, found(['a']));
+    expect(r.turns.whereType<AssistantTurn>().where((t) => t.actionable), isEmpty);
+    expect(r.currentRecipe, isNull);
+  });
+
+  test('hỏi cách nấu sau lượt gợi ý: thẻ vẫn hành động', () {
+    final rows = [
+      botRow(intent: 'recommend', ids: ['a'], at: '2026-12-04T05:00:00Z'),
+      botRow(intent: 'how_to_cook', recipeId: 'a', at: '2026-12-04T05:01:00Z'),
+    ];
+    final r = rebuild(rows, found(['a']));
+    expect(r.turns.whereType<AssistantTurn>().where((t) => t.actionable).single.recipeId, 'a');
+    expect(r.currentRecipe!.id, 'a');
+  });
 }
