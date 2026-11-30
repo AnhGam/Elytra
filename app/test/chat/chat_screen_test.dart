@@ -438,4 +438,23 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets('chip Ăn món này sau Cách nấu: ghi món và hiện snackbar Hoàn tác', (t) async {
+    await pumpChat(t);
+    await diary.ensureDay(diary.today);
+    chatRepo.replies.addAll([reply(recommendOk), reply(howToCook), reply(loggedNoDateMeal)]);
+    await tapText(t, 'Gợi ý món');
+    await t.tap(find.widgetWithText(OutlinedButton, 'Nấu thế nào?').first);
+    await t.pumpAndSettle();
+    final chip = find.widgetWithText(OutlinedButton, 'Ăn món này');
+    expect(chip, findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Dinh dưỡng'), findsWidgets);
+    mealRepo.gate = Completer<void>();
+    await t.tap(chip);
+    await t.pump();
+    await t.pump();
+    expect(chatRepo.sent.last.acceptedRecipeId, '8f1c');
+    expect(find.text('Đã thêm vào bữa tối'), findsOneWidget);
+    mealRepo.gate!.complete();
+  });
 }

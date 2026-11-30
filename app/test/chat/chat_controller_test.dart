@@ -492,4 +492,37 @@ void main() {
     await c.suggest();
     expect(c.offline, isFalse);
   });
+
+  test('chip sau câu trả lời: Ăn món này, câu chưa hỏi, đổi món; gợi ý mới thì về mặc định',
+      () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([reply(recommendOk), reply(howToCook), reply(nutrition), recommendWith('b')]);
+    await c.suggest();
+    await c.howToCook();
+    expect(c.quickChips, [QuickChip.accept, QuickChip.nutrition, QuickChip.swap]);
+    await c.nutrition();
+    expect(c.quickChips, [QuickChip.accept, QuickChip.howToCook, QuickChip.swap]);
+    await c.swap();
+    expect(c.quickChips, [QuickChip.swap, QuickChip.howToCook, QuickChip.nutrition]);
+  });
+
+  test('chip Ăn món này sau câu trả lời: ghi đúng món, bấm 2 lần chỉ 1 request', () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([reply(recommendOk), reply(nutrition), reply(logged)]);
+    await c.suggest();
+    await c.nutrition();
+    repo.gate = Completer<void>();
+    final f1 = c.accept();
+    final f2 = c.accept();
+    repo.gate!.complete();
+    await Future.wait([f1, f2]);
+    final accepts = repo.sent.where((r) => r.acceptedRecipeId != null).toList();
+    expect(accepts, hasLength(1));
+    expect(accepts.single.acceptedRecipeId, '8f1c');
+    expect(accepts.single.clientRequestId, isNotNull);
+    expect(loggedCalls, hasLength(1));
+    expect(c.quickChips, [QuickChip.suggest, QuickChip.soup, QuickChip.protein]);
+  });
 }

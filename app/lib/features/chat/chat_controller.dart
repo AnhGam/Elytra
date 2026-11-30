@@ -25,6 +25,7 @@ void _ignore(Map<String, bool> _) {}
 
 enum QuickChip {
   suggest('Gợi ý món'),
+  accept('Ăn món này'),
   soup('Món nước, ít dầu mỡ'),
   protein('Món nhiều đạm'),
   swap('Đổi món khác'),
@@ -95,6 +96,9 @@ class ChatController extends ChangeNotifier {
   DateTime? _lockedUntil;
   SuggestedRecipe? _currentRecipe;
   bool _lastWasOutOfScope = false;
+
+  /// Câu hỏi vừa được trả lời về món hiện tại (khung 06/07), để chip gợi câu còn lại.
+  ChatIntent? _lastAnswered;
   _Failed? _lastFailed;
   bool _offline = false;
 
@@ -148,7 +152,11 @@ class ChatController extends ChangeNotifier {
       return const [QuickChip.suggest, QuickChip.soup, QuickChip.protein];
     }
     if (_currentRecipe != null) {
-      return const [QuickChip.swap, QuickChip.howToCook, QuickChip.nutrition];
+      return switch (_lastAnswered) {
+        ChatIntent.howToCook => const [QuickChip.accept, QuickChip.nutrition, QuickChip.swap],
+        ChatIntent.nutrition => const [QuickChip.accept, QuickChip.howToCook, QuickChip.swap],
+        _ => const [QuickChip.swap, QuickChip.howToCook, QuickChip.nutrition],
+      };
     }
     return const [QuickChip.suggest, QuickChip.soup, QuickChip.protein];
   }
@@ -350,6 +358,7 @@ class ChatController extends ChangeNotifier {
     _deactivateAll();
     _currentRecipe = null;
     _lastWasOutOfScope = false;
+    _lastAnswered = null;
     _loggedKcal = null;
     _loggedRemaining = null;
     _budgetState = LoadState.loading;
@@ -370,6 +379,7 @@ class ChatController extends ChangeNotifier {
     _rejected.clear();
     _currentRecipe = null;
     _lastWasOutOfScope = false;
+    _lastAnswered = null;
     _lastFailed = null;
     _offline = false;
   }
@@ -429,6 +439,7 @@ class ChatController extends ChangeNotifier {
     if (stale && reply is! LoggedReply) return null;
     _sessionId = reply.sessionId ?? _sessionId;
     _lastWasOutOfScope = reply is OutOfScopeReply;
+    _lastAnswered = reply is AnsweredReply ? reply.intent : null;
     switch (reply) {
       case RecommendReply():
         _deactivateAll();

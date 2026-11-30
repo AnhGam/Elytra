@@ -205,6 +205,7 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
 
 **Hàng chip** (getter `quickChips`):
 - Có `currentRecipe` (và không khoá): "Đổi món khác", "Nấu thế nào?", "Dinh dưỡng".
+- Ngay sau `AnsweredReply` mà `currentRecipe` còn (khung 06/07): "Ăn món này", câu chưa hỏi ("Dinh dưỡng" sau Cách nấu, "Nấu thế nào?" sau Dinh dưỡng), "Đổi món khác". Chip "Ăn món này" (`QuickChip.accept`) gọi đúng `accept()`: cùng `RequestKeys`, bấm 2 lần chỉ ra 1 request. Lượt trả lời khác (gợi ý, ngoài phạm vi, ghi món), đổi bữa hay trò chuyện mới thì về các dòng còn lại.
 - Sau `out_of_scope`: 3 câu đúng chủ đề ("Gợi ý món", "Món nước, ít dầu mỡ", "Món nhiều đạm").
 - Còn lại: "Gợi ý món", "Món nước, ít dầu mỡ", "Món nhiều đạm".
 - Chip câu mẫu gửi qua `sendText`.

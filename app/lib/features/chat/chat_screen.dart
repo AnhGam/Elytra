@@ -173,6 +173,8 @@ class _ChatScreenState extends State<ChatScreen> {
     switch (chip) {
       case QuickChip.suggest:
         unawaited(_c.suggest());
+      case QuickChip.accept:
+        unawaited(_accept());
       case QuickChip.soup || QuickChip.protein:
         unawaited(_c.sendText(chip.label));
       case QuickChip.swap:
