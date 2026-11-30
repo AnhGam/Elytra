@@ -28,7 +28,8 @@ class FavoritesStore extends ChangeNotifier {
   int _generation = 0; // tăng mỗi lần clear để bỏ kết quả về muộn
 
   FavoritesStatus get status => _status;
-  List<String> get ids => _ids;
+  /// Chỉ đọc: nơi gọi không sửa được trạng thái của store.
+  List<String> get ids => List.unmodifiable(_ids);
   int get count => _ids.length;
   bool isFavorite(String id) => _ids.contains(id);
   bool isBusy(String id) => _busy.contains(id);

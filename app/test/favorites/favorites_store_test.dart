@@ -152,4 +152,16 @@ void main() {
     st.dispose();
     await users.close();
   });
+
+  test('ids không cho sửa từ bên ngoài', () async {
+    final repo = FakeFavoritesRepository()
+      ..rows = [const FavoriteRow(recipeId: 'a')];
+    final store = FavoritesStore(repo: repo);
+    addTearDown(store.dispose);
+    await store.ensureLoaded();
+    expect(() => store.ids.add('x'), throwsUnsupportedError);
+    await store.toggle('b');
+    expect(() => store.ids.remove('a'), throwsUnsupportedError);
+    expect(store.ids, ['b', 'a']);
+  });
 }
