@@ -425,7 +425,8 @@ class ChatController extends ChangeNotifier {
       await _onError(e, req, isAccept: isAccept, stale: epoch != _epoch);
       return null;
     } catch (_) {
-      if (_disposed) return null;
+      // Lỗi lạ của request cũ cũng bỏ qua như lỗi mạng của request cũ
+      if (_disposed || epoch != _epoch) return null;
       _markFailed(req);
       return null;
     } finally {
@@ -481,7 +482,13 @@ class ChatController extends ChangeNotifier {
         }
         _turns = [..._turns, AssistantTurn.fromReply(reply, actionable: false)];
         _keys.succeeded();
-        return onLogged(reply.item, reply.dayBudget, req.meal, reply.replayed);
+        // Server đã ghi: lỗi cập nhật nhật ký trên máy không được biến thành
+        // "Gửi lại" (khoá đã đổi, gửi lại sẽ ghi thêm một món)
+        try {
+          return onLogged(reply.item, reply.dayBudget, req.meal, reply.replayed);
+        } catch (_) {
+          return null;
+        }
     }
   }
 

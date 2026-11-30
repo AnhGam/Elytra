@@ -582,4 +582,34 @@ void main() {
     expect(c.sessionId, isNull);
     expect(c.loggedKcal, isNull);
   });
+
+  test('lỗi lạ (không phải ChatException) của request cũ: không đánh dấu failed', () async {
+    final c = make();
+    await c.init();
+    repo.gate = Completer();
+    repo.replies.add(StateError('hỏng')); // bản giả ép kiểu ChatReply → lỗi lạ
+    final f = c.suggest();
+    await Future<void>.delayed(Duration.zero);
+    await c.changeMeal(MealType.snack);
+    repo.gate!.complete();
+    await f;
+    expect(c.turns.whereType<UserTurn>().where((u) => u.failed), isEmpty);
+    repo.gate = null;
+    expect(await c.retry(), isNull);
+    expect(repo.sent, hasLength(1));
+  });
+
+  test('server đã ghi nhưng cập nhật nhật ký lỗi: không đánh dấu failed, không gửi lại',
+      () async {
+    final c = make(onLogged: (i, b, m, r) => throw StateError('diary'));
+    await c.init();
+    repo.replies.addAll([recommendWith('a'), reply(logged)]);
+    await c.suggest();
+    await c.accept();
+    expect(c.turns.whereType<UserTurn>().where((u) => u.failed), isEmpty);
+    expect(c.turns.last, isA<AssistantTurn>());
+    expect(c.loggedKcal, 442);
+    expect(await c.retry(), isNull);
+    expect(repo.sent, hasLength(2));
+  });
 }
