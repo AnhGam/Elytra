@@ -139,6 +139,8 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
           backgroundColor: AppColors.background,
           floatingActionButton: FloatingActionButton(
             onPressed: () => context.push('/chat'),
+            // Không dùng Hero: shell giữ cả hai tab có FAB, tag mặc định bị trùng
+            heroTag: null,
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.surface,
             shape: RoundedRectangleBorder(

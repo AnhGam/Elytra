@@ -136,6 +136,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ? null
           : FloatingActionButton(
               tooltip: 'Trợ lý AI',
+              // Không dùng Hero: shell giữ cả hai tab có FAB, tag mặc định bị trùng
+              heroTag: null,
               backgroundColor: AppColors.primary,
               foregroundColor: AppColors.surface,
               shape: RoundedRectangleBorder(

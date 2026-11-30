@@ -1,6 +1,7 @@
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/core/router.dart';
 import 'package:elytra/features/chat/chat_screen.dart';
+import 'package:elytra/features/home/dashboard_screen.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +111,21 @@ void main() {
     await t.tap(find.byType(FloatingActionButton));
     await t.pumpAndSettle();
     expect(find.text('Sắp có'), findsNothing);
+    expect(find.text('Trợ lý Elytra'), findsOneWidget);
+  });
+
+  testWidgets('FAB ở Tìm món sau khi đã mở Dashboard: mở /chat, không trùng Hero', (t) async {
+    final r = await pumpTestApp(t,
+        auth: FakeAuth(isLoggedIn: true),
+        catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+        initialLocation: '/home',
+        homeBuilder: (_) => const DashboardScreen());
+    await t.pumpAndSettle();
+    r.go('/recipes');
+    await t.pumpAndSettle();
+    await t.tap(find.byType(FloatingActionButton));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
     expect(find.text('Trợ lý Elytra'), findsOneWidget);
   });
 }
