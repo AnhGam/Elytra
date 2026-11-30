@@ -169,9 +169,10 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     _resolving.removeAll(ids);
     _resolved.addAll(res);
     setState(() {});
-    // Vài món lỗi thì bỏ các món đó kèm snackbar; mọi món lỗi thì hiện khung mất mạng
+    // Vài món lỗi thì bỏ các món đó kèm snackbar; mọi món lỗi thì hiện khung mất mạng.
+    // Đã chuyển về Tất cả trong lúc tra thì không báo (danh sách đó không hiện).
     final anyFailed = res.values.any((r) => r is LookupFailed);
-    if (anyFailed && _favoriteRecipes().isNotEmpty) {
+    if (_mode == RecipeListMode.favorites && anyFailed && _favoriteRecipes().isNotEmpty) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(

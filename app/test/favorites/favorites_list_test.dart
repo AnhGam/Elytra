@@ -149,6 +149,26 @@ void main() {
     expect(repo.detailCalls.length, 2);
   });
 
+  testWidgets('tra món về sau khi đã về Tất cả: không hiện snackbar "Một số món chưa tải được"',
+      (t) async {
+    repo.failDetail = {'x'};
+    repo.detailGate = Completer<void>();
+    favRepo.rows = [
+      FavoriteRow(recipeId: 'x', createdAt: DateTime.utc(2026, 12, 2)),
+      FavoriteRow(recipeId: 'a', createdAt: DateTime.utc(2026, 12, 1)),
+    ];
+    await pumpSearch(t);
+    await t.tap(find.textContaining('Yêu thích ('));
+    await t.pump();
+    await t.tap(find.text('Tất cả'));
+    await t.pump();
+    repo.detailGate!.complete();
+    await t.pumpAndSettle();
+    expect(find.text('Một số món chưa tải được'), findsNothing);
+    // Vẫn ở Tất cả
+    expect(find.text('Phở bò tái'), findsOneWidget);
+  });
+
   testWidgets('mọi món tra lỗi → khung mất mạng; một vài lỗi → snackbar', (t) async {
     repo.failDetail = {'x', 'y'};
     favRepo.rows = [

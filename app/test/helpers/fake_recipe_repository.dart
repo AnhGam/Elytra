@@ -37,10 +37,15 @@ class FakeRecipeRepository implements RecipeRepository {
     return _runCatalog(() => List.of(recipes));
   }
 
+  // Khác null: fetchDetail chờ gate rồi mới trả kết quả.
+  Completer<void>? detailGate;
+
   @override
-  Future<RecipeDetail?> fetchDetail(String id) {
+  Future<RecipeDetail?> fetchDetail(String id) async {
     detailCalls.add(id);
-    if (failDetail.contains(id)) return Future.error(Exception('detail $id'));
+    final g = detailGate;
+    if (g != null) await g.future;
+    if (failDetail.contains(id)) throw Exception('detail $id');
     return _run(() => details[id]);
   }
 
