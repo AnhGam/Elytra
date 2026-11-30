@@ -14,6 +14,16 @@ class FakeChatRepository implements ChatRepository {
   MealBudget? budget;
   ChatException? budgetError;
 
+  /// Kết quả riêng theo bữa ([MealBudget] thì trả, [ChatException] thì ném);
+  /// bữa không có trong map thì dùng [budget] / [budgetError].
+  final Map<MealType, Object> budgetByMeal = {};
+
+  /// Bữa đã hỏi `mealBudget`, theo thứ tự.
+  final List<MealType> budgetMeals = [];
+
+  /// Nếu đặt, `mealBudget` chờ gate hoàn tất.
+  Completer<void>? budgetGate;
+
   /// Nếu đặt, `send` chờ gate hoàn tất trước khi lấy phần tử hàng đợi.
   Completer<void>? gate;
 
@@ -33,6 +43,12 @@ class FakeChatRepository implements ChatRepository {
   @override
   Future<MealBudget> mealBudget(MealType m) async {
     budgetCalls++;
+    budgetMeals.add(m);
+    final g = budgetGate;
+    if (g != null) await g.future;
+    final own = budgetByMeal[m];
+    if (own is ChatException) throw own;
+    if (own is MealBudget) return own;
     final e = budgetError;
     if (e != null) throw e;
     final b = budget;

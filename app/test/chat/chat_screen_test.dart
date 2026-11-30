@@ -15,6 +15,7 @@ import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
+import 'package:elytra/features/recipes/widgets/skeletons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,6 +25,7 @@ import '../helpers/fake_chat_repository.dart';
 import '../helpers/fake_favorites_repository.dart';
 import '../helpers/fake_meal_log_repository.dart';
 import '../helpers/fake_recipe_repository.dart';
+import '../helpers/meal_log_fixtures.dart';
 
 const _dinnerBudget = MealBudget(
   meal: MealType.dinner,
@@ -404,17 +406,61 @@ void main() {
     expect(find.text('Chưa xoá được, thử lại'), findsOneWidget);
   });
 
-  testWidgets('chọn bữa: sheet 4 bữa, đổi sang bữa trưa tải lại ngân sách', (
-    t,
-  ) async {
+  MealBudget budgetFor(MealType m, double target) => MealBudget(
+        meal: m,
+        status: BudgetStatus.ok,
+        targetKcal: target,
+        baseKcal: target,
+        remainingKcal: 816,
+        dailyKcal: 1968,
+      );
+
+  testWidgets('chọn bữa: sheet 4 bữa, đổi sang bữa trưa tải lại ngân sách', (t) async {
+    chatRepo.budgetByMeal
+      ..[MealType.breakfast] = budgetFor(MealType.breakfast, 408)
+      ..[MealType.lunch] = budgetFor(MealType.lunch, 286)
+      ..[MealType.snack] = budgetFor(MealType.snack, 204);
     await pumpChat(t);
     await tapText(t, 'Gợi ý cho bữa tối');
     expect(find.text('Gợi ý cho bữa nào?'), findsOneWidget);
     expect(find.text('Khoảng 612 kcal'), findsOneWidget);
+    expect(find.text('Khoảng 286 kcal'), findsOneWidget);
     expect(find.byIcon(Icons.check), findsOneWidget);
+    final before = chatRepo.budgetCalls;
     await tapText(t, 'Bữa trưa');
     expect(find.text('Gợi ý cho bữa trưa'), findsOneWidget);
-    expect(chatRepo.budgetCalls, 2);
+    expect(chatRepo.budgetCalls, before + 1);
+  });
+
+  testWidgets('sheet bữa: bữa đã ghi không hỏi lại; lỗi một bữa không ảnh hưởng bữa khác',
+      (t) async {
+    mealRepo.days['2026-12-04'] = dayLog(
+      date: '2026-12-04',
+      items: [(MealType.breakfast, item(id: 'b', kcal: 410))],
+    );
+    chatRepo.budgetByMeal[MealType.lunch] = const ChatOffline();
+    chatRepo.budgetByMeal[MealType.snack] = budgetFor(MealType.snack, 204);
+    await pumpChat(t);
+    await diary.ensureDay(diary.today);
+    chatRepo.budgetMeals.clear();
+    await tapText(t, 'Gợi ý cho bữa tối');
+    expect(chatRepo.budgetMeals.toSet(), {MealType.lunch, MealType.snack});
+    expect(find.text('Đã ghi 410 kcal'), findsOneWidget);
+    expect(find.text('Khoảng 612 kcal'), findsOneWidget);
+    expect(find.text('Khoảng 204 kcal'), findsOneWidget);
+    expect(find.textContaining('Khoảng'), findsNWidgets(2));
+    expect(chatRepo.sent, isEmpty);
+  });
+
+  testWidgets('sheet bữa: đang tải ngân sách thì hiện khối tĩnh', (t) async {
+    await pumpChat(t);
+    chatRepo.budgetGate = Completer<void>();
+    await t.tap(find.text('Gợi ý cho bữa tối'));
+    await t.pumpAndSettle();
+    expect(find.byType(SkeletonBox), findsNWidgets(3));
+    chatRepo.budgetGate!.complete();
+    await t.pumpAndSettle();
+    expect(find.byType(SkeletonBox), findsNothing);
   });
 
   testWidgets('ô nhập: bộ đếm từ 450 ký tự', (t) async {

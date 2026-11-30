@@ -249,18 +249,29 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _pickMeal() async {
     final log = _diary.day(_diary.today).log;
-    final target = _c.budget?.targetKcal;
+    double logged(MealType m) => log?.meals[m]?.kcal ?? 0;
     final subtitles = <MealType, String>{
       for (final m in MealType.values)
-        if ((log?.meals[m]?.kcal ?? 0) > 0)
-          m: 'Đã ghi ${formatKcal(log!.meals[m]!.kcal)} kcal'
-        else if (m == _c.meal && target != null)
-          m: 'Khoảng ${formatKcal(target)} kcal',
+        if (logged(m) > 0) m: 'Đã ghi ${formatKcal(logged(m))} kcal',
+    };
+    // Bữa chưa ghi: hỏi ngân sách song song (RPC, không tốn lượt AI); bữa đang chọn
+    // đã có số thì dùng lại. Lỗi của bữa nào chỉ làm mất dòng phụ của bữa đó.
+    final current = _c.budget;
+    final estimates = <MealType, Future<MealBudget?>>{
+      for (final m in MealType.values)
+        if (logged(m) <= 0)
+          m: (m == _c.meal && current != null && current.meal == m)
+              ? Future.value(current)
+              : _c.repo
+                  .mealBudget(m)
+                  .then<MealBudget?>((b) => b)
+                  .catchError((Object _) => null),
     };
     final picked = await showMealSheet(
       context,
       current: _c.meal,
       subtitles: subtitles,
+      estimates: estimates,
     );
     if (picked == null || picked == _c.meal || !mounted) return;
     unawaited(_c.changeMeal(picked));
