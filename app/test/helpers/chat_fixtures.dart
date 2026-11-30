@@ -1,4 +1,6 @@
 // JSON mẫu theo docs/api-contract.md mục 2.5, dùng cho test chat.
+import 'package:elytra/core/meal_time.dart';
+import 'package:elytra/features/chat/chat_models.dart';
 
 Map<String, dynamic> _binRieu() => {
       'id': '8f1c',
@@ -196,3 +198,41 @@ final Map<String, dynamic> loggedNoDateMeal = {
       if (e.key != 'meal_type' && e.key != 'date') e.key: e.value,
   },
 };
+
+/// Dựng [ChatReply] từ JSON mẫu.
+ChatReply reply(Map<String, dynamic> json, {MealType meal = MealType.lunch}) =>
+    ChatReply.fromJson(json, meal: meal);
+
+/// Gợi ý một món có id [id] (session_id 'a1b2').
+ChatReply recommendWith(String id) => RecommendReply(
+      sessionId: 'a1b2',
+      message: 'Gợi ý $id',
+      recipes: [
+        SuggestedRecipe(
+          id: id,
+          title: 'Món $id',
+          servings: 2,
+          prepMinutes: 10,
+          cookMinutes: 20,
+          kcal: 400,
+          proteinG: 30,
+          carbsG: 40,
+          fatG: 10,
+        ),
+      ],
+      status: BudgetStatus.ok,
+    );
+
+/// Kết quả khôi phục lịch sử cho test.
+RestoredChat restoredWith({
+  String? sessionId,
+  List<ChatTurn> turns = const [UserTurn('cũ')],
+  List<String> rejectedIds = const [],
+  SuggestedRecipe? currentRecipe,
+}) =>
+    RestoredChat(
+      turns: turns,
+      sessionId: sessionId,
+      rejectedIds: rejectedIds,
+      currentRecipe: currentRecipe,
+    );
