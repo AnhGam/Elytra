@@ -337,7 +337,7 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
   - "Đổi món khác", "Nấu thế nào?", "Dinh dưỡng": `OutlinedButton.icon`.
   - Khi `busy`, sau khi ghi, hoặc khi đã có lượt mới hơn: hiện mờ (khung 10) hoặc ẩn. Thẻ cũ hơn thì ẩn hẳn.
 - **"Món khác phù hợp"**: `suggested_recipes[1..3]`. Mỗi dòng có ảnh 48, tên, "332 kcal · P 31 g · C 41 g · F 5 g", `FavoriteButton(light)`. Chạm dòng → Chi tiết món.
-- **`NutritionCard`** (khung 06): kcal lớn, 3 thanh P/C/F (dùng lại `MacroBar` của Sprint 5, đích là lượng của món), xơ, natri, chip dị ứng nền `errorContainer`. Số lấy từ `ChatRecipeInfo`.
+- **`NutritionCard`** (khung 06): kcal lớn, 3 dòng P/C/F dạng "51,2 g · 40 % năng lượng" kèm thanh dài theo % năng lượng (P×4, C×4, F×9, dùng `energySplitOf`; không dùng `MacroBar` vì `MacroBar` hiện "x / đích g · Còn …"), xơ, natri, chip dị ứng nền `errorContainer`. Số lấy từ `ChatRecipeInfo`.
 - **Cách nấu** (khung 07): bubble Markdown và nút "Xem công thức đầy đủ".
 - **Fallback** (khung 08): dưới bubble có ⓘ "AI đang bận, đây là thông tin từ dữ liệu Elytra." (`textMuted`, 12). Áp dụng cho cả 3 intent; thẻ món và thẻ dinh dưỡng vẫn đủ số.
 - **`QuickChip`**: hàng cuộn ngang trên ô nhập. Chip thứ 3 bị cắt ở mép phải là cố ý.
