@@ -66,6 +66,7 @@ class ChatController extends ChangeNotifier {
     RequestKeys? keys,
     this.slowAfter = const Duration(seconds: 8),
     this.historyGrace = const Duration(seconds: 3),
+    this.historyTimeout = const Duration(seconds: 15),
   })  : _meal = meal,
         _keys = keys ?? RequestKeys() {
     _turns = [GreetingTurn(meal)];
@@ -78,6 +79,9 @@ class ChatController extends ChangeNotifier {
   final Future<void> Function()? onUnauthorized;
   final Duration slowAfter;
   final Duration historyGrace;
+
+  /// Quá thời gian này mà chưa tải xong lịch sử thì coi là lỗi (banner có Thử lại).
+  final Duration historyTimeout;
   final DateTime Function() _now;
   final RequestKeys _keys;
 
@@ -197,7 +201,9 @@ class ChatController extends ChangeNotifier {
   Future<void> _loadHistory({bool retrying = false}) async {
     final requestedMeal = _meal;
     try {
-      final r = await history.restore(today: isoDate(_now()), meal: requestedMeal);
+      final r = await history
+          .restore(today: isoDate(_now()), meal: requestedMeal)
+          .timeout(historyTimeout);
       if (_disposed) return;
       if (_userActed && retrying) {
         // Người dùng tự bấm "Thử lại" sau khi đã chat: hiện phiên cũ phía trên, chỉ để xem

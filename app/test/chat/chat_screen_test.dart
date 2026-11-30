@@ -402,6 +402,20 @@ void main() {
     expect(find.text('Không tải được cuộc trò chuyện trước'), findsNothing);
   });
 
+  testWidgets('tải lịch sử treo quá 15 s: banner lỗi có Thử lại', (t) async {
+    history.gate = Completer<void>(); // mạng treo, không bao giờ trả
+    await pumpChat(t);
+    await t.pump(const Duration(seconds: 14));
+    expect(find.byType(HistorySkeleton), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(find.byType(HistorySkeleton), findsNothing);
+    expect(find.text('Không tải được cuộc trò chuyện trước'), findsOneWidget);
+    history.gate = null;
+    await tapText(t, 'Thử lại');
+    expect(find.text('Không tải được cuộc trò chuyện trước'), findsNothing);
+  });
+
   testWidgets('menu: xoá lịch sử có hộp xác nhận; lỗi thì snackbar', (t) async {
     await pumpChat(t);
     history.deleteError = Exception('lỗi');
