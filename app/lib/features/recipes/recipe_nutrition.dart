@@ -11,8 +11,11 @@ class EnergySplit {
 }
 
 /// P×4, C×4, F×9; tổng năng lượng 0 thì trả null.
-EnergySplit? energySplit(Recipe r) {
-  final p = r.proteinG * 4, c = r.carbsG * 4, f = r.fatG * 9;
+EnergySplit? energySplit(Recipe r) => energySplitOf(r.proteinG, r.carbsG, r.fatG);
+
+/// Như [energySplit] nhưng nhận số gram trực tiếp (thẻ dinh dưỡng ở Chat).
+EnergySplit? energySplitOf(double proteinG, double carbsG, double fatG) {
+  final p = proteinG * 4, c = carbsG * 4, f = fatG * 9;
   final total = p + c + f;
   if (!total.isFinite || total <= 0) return null;
   return EnergySplit(

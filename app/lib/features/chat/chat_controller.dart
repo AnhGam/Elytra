@@ -96,6 +96,7 @@ class ChatController extends ChangeNotifier {
   SuggestedRecipe? _currentRecipe;
   bool _lastWasOutOfScope = false;
   _Failed? _lastFailed;
+  bool _offline = false;
 
   DateTime? _historyStart;
   bool _userActed = false;
@@ -120,6 +121,9 @@ class ChatController extends ChangeNotifier {
   bool get profileMissing => _profileMissing;
   DateTime? get lockedUntil => _lockedUntil;
   SuggestedRecipe? get currentRecipe => _currentRecipe;
+
+  /// Lượt lỗi đang chờ gửi lại là do mất mạng (khung 12: banner "Không có kết nối mạng").
+  bool get offline => _offline && _lastFailed != null;
 
   bool get _locked {
     final until = _lockedUntil;
@@ -367,6 +371,7 @@ class ChatController extends ChangeNotifier {
     _currentRecipe = null;
     _lastWasOutOfScope = false;
     _lastFailed = null;
+    _offline = false;
   }
 
   /// Xoá lịch sử trên server; lỗi thì giữ nguyên màn và ném lại.
@@ -383,6 +388,7 @@ class ChatController extends ChangeNotifier {
     _userActed = true;
     _busy = true;
     _lastFailed = null;
+    _offline = false;
     if (retrying) {
       _unmarkFailed();
     } else {
@@ -473,6 +479,7 @@ class ChatController extends ChangeNotifier {
       case ChatOffline():
         if (isAccept) _keys.markNetworkError();
         _markFailed(req);
+        _offline = true;
       case ChatFailed():
         final conflict = e.code == 'IDEMPOTENCY_CONFLICT';
         if (conflict && isAccept) _keys.reset();

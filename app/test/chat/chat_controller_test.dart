@@ -480,4 +480,16 @@ void main() {
     await f;
     expect(c.turns.single, isA<GreetingTurn>());
   });
+
+  test('offline: chỉ bật khi lỗi mạng còn chờ gửi lại', () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([const ChatOffline(), reply(recommendOk), const ChatFailed('X')]);
+    await c.sendText('Món nước');
+    expect(c.offline, isTrue);
+    await c.retry();
+    expect(c.offline, isFalse);
+    await c.suggest();
+    expect(c.offline, isFalse);
+  });
 }
