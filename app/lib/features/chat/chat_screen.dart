@@ -24,6 +24,7 @@ import 'package:elytra/features/chat/widgets/suggestion_card.dart';
 import 'package:elytra/features/chat/widgets/typing_indicator.dart';
 import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/favorites/favorites_store.dart';
+import 'package:elytra/features/favorites/widgets/favorite_button.dart';
 import 'package:elytra/features/meal_logs/budget_view.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
@@ -502,9 +503,11 @@ class _ChatScreenState extends State<ChatScreen> {
           out.add(
             OtherRecipes(
               recipes: others,
-              // Tim gắn ở Task 8
-              rowBuilder: (r) =>
-                  OtherRecipeRow(r: r, onTap: () => _openRecipe(r.id)),
+              rowBuilder: (r) => OtherRecipeRow(
+                r: r,
+                favorite: FavoriteButton(recipeId: r.id),
+                onTap: () => _openRecipe(r.id),
+              ),
             ),
           );
         }
@@ -578,7 +581,10 @@ class _ChatScreenState extends State<ChatScreen> {
       CardRecipe(:final r) => SuggestionCard(
         r: r,
         showPick: !t.restored,
-        // Tim gắn ở Task 8
+        favorite: FavoriteButton(
+          recipeId: r.id,
+          style: FavoriteStyle.onImage,
+        ),
         onTap: () => _openRecipe(r.id),
       ),
       CardGone() => const UnavailableRecipeCard(

@@ -7,8 +7,10 @@ import 'package:intl/intl.dart';
 
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/favorites/favorites_scope.dart';
+import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
+import 'package:elytra/features/recipes/recipe_lookup.dart';
 import 'package:elytra/features/recipes/recipe_query.dart';
 import 'package:elytra/features/recipes/recipe_search_controller.dart';
 import 'package:elytra/features/recipes/recipe_text.dart';
@@ -21,7 +23,10 @@ import 'package:elytra/features/recipes/widgets/sort_sheet.dart';
 
 final _kcal = NumberFormat('#,##0', 'vi');
 
-/// Tab Món ăn: tìm theo tên, lọc nhanh, nhóm món, sắp xếp
+/// Chế độ danh sách của tab Món ăn (segmented "Tất cả | Yêu thích (n)").
+enum RecipeListMode { all, favorites }
+
+/// Tab Món ăn: tìm theo tên, lọc nhanh, nhóm món, sắp xếp; chế độ Yêu thích
 class RecipeSearchScreen extends StatefulWidget {
   const RecipeSearchScreen({super.key});
 
@@ -36,7 +41,18 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   Timer? _debounce;
   bool _textEmpty = true;
 
+  RecipeListMode _mode = RecipeListMode.all;
+  FavoritesStore? _favs;
+  RecipeLookup? _lookup;
+  // Kết quả tra món yêu thích theo id; id đã có kết quả thì không tra lại
+  final Map<String, LookupResult> _resolved = {};
+  final Set<String> _resolving = {};
+  // Mỗi chế độ giữ từ khóa riêng; [_otherText] là chữ của chế độ đang ẩn
+  String _favQuery = '';
+  String _otherText = '';
+
   RecipeSearchController get _c => _controller!;
+  bool get _isFav => _mode == RecipeListMode.favorites;
 
   @override
   void initState() {
@@ -52,7 +68,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
       if (!mounted) return;
       _c.catalog.ensureLoaded();
       // Tải sẵn món yêu thích để tim trên thẻ món hiện đúng
-      unawaited(FavoritesScope.maybeOf(context)?.ensureLoaded());
+      unawaited(_favs?.ensureLoaded());
     });
   }
 
@@ -60,10 +76,19 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _controller ??= RecipeSearchController(catalog: RecipeScope.of(context));
+    _lookup ??= RecipeLookup(catalog: _c.catalog, repo: _c.catalog.repo);
+    // Không đăng ký theo dõi qua context: tự nghe store để tra món mới khi ids đổi
+    final favs =
+        context.getInheritedWidgetOfExactType<FavoritesScope>()?.notifier;
+    if (!identical(favs, _favs)) {
+      _favs?.removeListener(_onFavoritesChanged);
+      _favs = favs?..addListener(_onFavoritesChanged);
+    }
   }
 
   @override
   void dispose() {
+    _favs?.removeListener(_onFavoritesChanged);
     _debounce?.cancel();
     _controller?.dispose();
     _text.dispose();
@@ -71,20 +96,110 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     super.dispose();
   }
 
+  void _applyQuery(String v) {
+    if (_isFav) {
+      setState(() => _favQuery = v);
+    } else {
+      _c.setQuery(v);
+    }
+  }
+
   void _onChanged(String v) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () => _c.setQuery(v));
+    _debounce = Timer(const Duration(milliseconds: 300), () => _applyQuery(v));
   }
 
   void _setQueryNow(String v) {
     _debounce?.cancel();
-    _c.setQuery(v);
+    _applyQuery(v);
   }
 
   void _onSubmitted(String v) {
     _setQueryNow(v);
-    _c.submitQuery();
+    // Tìm gần đây chỉ ghi cho chế độ Tất cả
+    if (!_isFav) _c.submitQuery();
     _focus.unfocus();
+  }
+
+  void _setMode(RecipeListMode m) {
+    if (m == _mode) return;
+    _debounce?.cancel();
+    _focus.unfocus();
+    final current = _text.text;
+    if (_isFav) {
+      _favQuery = current;
+    } else {
+      _c.setQuery(current);
+    }
+    _text.text = _otherText;
+    _otherText = current;
+    setState(() => _mode = m);
+    _resolveMissing();
+  }
+
+  void _onFavoritesChanged() {
+    if (!mounted) return;
+    _resolveMissing();
+    setState(() {});
+  }
+
+  /// Tra các id yêu thích chưa có kết quả (chỉ khi đang ở chế độ Yêu thích).
+  void _resolveMissing() {
+    final favs = _favs;
+    final lookup = _lookup;
+    if (!_isFav || favs == null || lookup == null) return;
+    if (favs.status != FavoritesStatus.ready) return;
+    final missing = [
+      for (final id in favs.ids)
+        if (!_resolved.containsKey(id) && !_resolving.contains(id)) id,
+    ];
+    if (missing.isEmpty) return;
+    _resolving.addAll(missing);
+    unawaited(_resolve(lookup, missing));
+  }
+
+  Future<void> _resolve(RecipeLookup lookup, List<String> ids) async {
+    Map<String, LookupResult> res;
+    try {
+      res = await lookup.resolve(ids);
+    } catch (_) {
+      res = {for (final id in ids) id: const LookupFailed()};
+    }
+    if (!mounted) return;
+    _resolving.removeAll(ids);
+    _resolved.addAll(res);
+    setState(() {});
+    // Vài món lỗi thì bỏ các món đó kèm snackbar; mọi món lỗi thì hiện khung mất mạng
+    final anyFailed = res.values.any((r) => r is LookupFailed);
+    if (anyFailed && _favoriteRecipes().isNotEmpty) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Một số món chưa tải được')),
+        );
+    }
+  }
+
+  /// Món yêu thích đã tra được, theo thứ tự mới thích trước.
+  List<Recipe> _favoriteRecipes() => [
+    for (final id in _favs?.ids ?? const <String>[])
+      if (_resolved[id] case LookupFound(:final recipe)) recipe,
+  ];
+
+  void _retryFavorites() {
+    _resolved.removeWhere((_, r) => r is LookupFailed);
+    final favs = _favs;
+    if (favs != null && favs.status != FavoritesStatus.ready) {
+      unawaited(favs.ensureLoaded());
+    }
+    _resolveMissing();
+    setState(() {});
+  }
+
+  Future<void> _refreshFavorites() async {
+    await _favs?.refresh();
+    if (!mounted) return;
+    _retryFavorites();
   }
 
   void _clearQuery() {
@@ -134,7 +249,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     return ListenableBuilder(
       listenable: _c,
       builder: (context, _) {
-        final showSuggestions = _focus.hasFocus && _textEmpty;
+        final showSuggestions = !_isFav && _focus.hasFocus && _textEmpty;
         return Scaffold(
           backgroundColor: AppColors.background,
           floatingActionButton: FloatingActionButton(
@@ -151,11 +266,13 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
           ),
           body: Column(
             children: [
-              _buildHeader(showChips: !showSuggestions),
+              _buildHeader(showSegments: !showSuggestions),
               Expanded(
                 child: showSuggestions
                     // Chạm trong vùng gợi ý không làm ô tìm mất focus
                     ? TextFieldTapRegion(child: _buildSuggestions())
+                    : _isFav
+                    ? _buildFavorites()
                     : _buildBody(),
               ),
             ],
@@ -165,7 +282,9 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     );
   }
 
-  Widget _buildHeader({required bool showChips}) {
+  Widget _buildHeader({required bool showSegments}) {
+    // Chế độ Yêu thích ẩn bộ lọc, sắp xếp và chip
+    final showChips = showSegments && !_isFav;
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -188,15 +307,26 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(24, 0, 24, showChips ? 4 : 12),
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
               child: Row(
                 children: [
                   Expanded(child: _buildSearchField()),
-                  const SizedBox(width: 8),
-                  _buildFilterButton(),
+                  if (!_isFav) ...[
+                    const SizedBox(width: 8),
+                    _buildFilterButton(),
+                  ],
                 ],
               ),
             ),
+            if (showSegments)
+              Padding(
+                padding: EdgeInsets.fromLTRB(24, 0, 24, showChips ? 4 : 12),
+                child: _ModeSegments(
+                  mode: _mode,
+                  favoriteCount: _favs?.count ?? 0,
+                  onChanged: _setMode,
+                ),
+              ),
             if (showChips) ...[
               _chipRow(_quickChips()),
               _chipRow(_categoryChips()),
@@ -224,7 +354,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
       onTapOutside: (_) => _focus.unfocus(),
       style: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
       decoration: InputDecoration(
-        hintText: 'Tìm tên món…',
+        hintText: _isFav ? 'Tìm trong món yêu thích' : 'Tìm tên món…',
         hintStyle: const TextStyle(color: AppColors.textMuted),
         filled: true,
         fillColor: AppColors.surfaceVariant,
@@ -530,6 +660,123 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     );
   }
 
+  Widget _buildFavorites() {
+    final favs = _favs;
+    if (favs == null) return _favEmpty();
+    switch (favs.status) {
+      case FavoritesStatus.idle:
+      case FavoritesStatus.loading:
+        return _favLoading();
+      case FavoritesStatus.offline:
+      case FavoritesStatus.failed:
+        return _favOffline();
+      case FavoritesStatus.ready:
+        break;
+    }
+    if (favs.ids.isEmpty) return _favEmpty();
+    final found = _favoriteRecipes();
+    if (found.isEmpty) {
+      if (favs.ids.any((id) => !_resolved.containsKey(id))) {
+        return _favLoading();
+      }
+      if (favs.ids.any((id) => _resolved[id] is LookupFailed)) {
+        return _favOffline();
+      }
+      // Mọi món đều không còn trên Elytra
+      return _favEmpty();
+    }
+    final hasQuery = wordsOf(_favQuery).isNotEmpty;
+    final list = hasQuery
+        ? [
+            for (final r in found)
+              if (matchTitle(r.title, _favQuery) != null) r,
+          ]
+        : found;
+    return RefreshIndicator(
+      onRefresh: _refreshFavorites,
+      color: AppColors.primary,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              child: Text(
+                '${list.length} món · mới thích gần đây ở trên',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ),
+          ),
+          if (list.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: _EmptyState(
+                icon: Icons.search_off,
+                title: 'Không tìm thấy món phù hợp',
+                message: 'Thử đổi từ khóa khác.',
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 120),
+              sliver: SliverList.separated(
+                itemCount: list.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 16),
+                itemBuilder: (_, i) => RecipeCard(
+                  key: ValueKey(list[i].id),
+                  recipe: list[i],
+                  onTap: () => _open(list[i]),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _favLoading() {
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      children: [
+        for (var i = 0; i < 3; i++)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: RecipeCardSkeleton(),
+          ),
+      ],
+    );
+  }
+
+  Widget _favEmpty() {
+    return _FavoriteMessage(
+      icon: Icons.favorite_border,
+      iconColor: AppColors.favorite,
+      iconBackground: AppColors.favoriteContainer,
+      title: 'Chưa có món yêu thích',
+      message: 'Chạm ♡ trên món bạn thích để lưu lại và xem nhanh ở đây.',
+      action: 'Khám phá món ăn',
+      onAction: () => _setMode(RecipeListMode.all),
+    );
+  }
+
+  Widget _favOffline() {
+    return _FavoriteMessage(
+      icon: Icons.wifi_off,
+      iconColor: AppColors.textMuted,
+      iconBackground: AppColors.surfaceVariant,
+      title: 'Không có kết nối mạng',
+      message:
+          'Kiểm tra kết nối rồi thử lại. Món yêu thích sẽ hiện khi có mạng.',
+      action: 'Thử lại',
+      onAction: _retryFavorites,
+    );
+  }
+
   Widget _buildSuggestions() {
     final recent = _c.recentSearches;
     final popular = _c.popular;
@@ -676,6 +923,205 @@ class _EmptyState extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Segmented "Tất cả | Yêu thích (n)": cao 50, mỗi đoạn 40, vùng chạm cả nửa hàng.
+class _ModeSegments extends StatelessWidget {
+  const _ModeSegments({
+    required this.mode,
+    required this.favoriteCount,
+    required this.onChanged,
+  });
+
+  final RecipeListMode mode;
+  final int favoriteCount;
+  final ValueChanged<RecipeListMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final fav = mode == RecipeListMode.favorites;
+    return Container(
+      height: 50,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceVariant,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _Segment(
+              label: 'Tất cả',
+              selected: !fav,
+              selectedColor: AppColors.surface,
+              padding: const EdgeInsets.fromLTRB(4, 4, 2, 4),
+              onTap: () => onChanged(RecipeListMode.all),
+            ),
+          ),
+          Expanded(
+            child: _Segment(
+              label: 'Yêu thích ($favoriteCount)',
+              selected: fav,
+              selectedColor: AppColors.favoriteContainer,
+              icon: fav ? Icons.favorite : Icons.favorite_border,
+              iconColor: fav ? AppColors.favorite : AppColors.textMuted,
+              padding: const EdgeInsets.fromLTRB(2, 4, 4, 4),
+              onTap: () => onChanged(RecipeListMode.favorites),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  const _Segment({
+    required this.label,
+    required this.selected,
+    required this.selectedColor,
+    required this.padding,
+    required this.onTap,
+    this.icon,
+    this.iconColor,
+  });
+
+  final String label;
+  final bool selected;
+  final Color selectedColor;
+  final EdgeInsets padding;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: padding,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? selectedColor : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: iconColor),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected
+                          ? AppColors.textPrimary
+                          : AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Khung trắng trong danh sách Yêu thích (fav-02 trống, fav-04 mất mạng).
+class _FavoriteMessage extends StatelessWidget {
+  const _FavoriteMessage({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBackground,
+    required this.title,
+    required this.message,
+    required this.action,
+    required this.onAction,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
+  final String title;
+  final String message;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 120),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.outline),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: iconBackground,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 30, color: iconColor),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: onAction,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primaryDark,
+                  foregroundColor: AppColors.surface,
+                  minimumSize: const Size(0, 52),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: Text(action),
+              ),
+            ),
           ],
         ),
       ),

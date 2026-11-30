@@ -1,3 +1,6 @@
+import 'package:elytra/features/favorites/favorites_repository.dart';
+import 'package:elytra/features/favorites/favorites_store.dart';
+import 'package:elytra/features/favorites/widgets/favorite_button.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
 import 'package:elytra/features/meal_logs/meal_log_models.dart';
@@ -8,6 +11,7 @@ import 'package:elytra/features/recipes/recipe_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/fake_favorites_repository.dart';
 import '../helpers/fake_meal_log_repository.dart';
 import '../helpers/fake_recipe_repository.dart';
 import '../helpers/recipe_fixtures.dart';
@@ -293,5 +297,29 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Bạn cần hoàn tất hồ sơ trước'), findsOneWidget);
     expect(find.widgetWithText(SnackBarAction, 'Khai báo'), findsOneWidget);
+  });
+  testWidgets('tim ở app bar: trên ảnh khi chưa cuộn, nền sáng khi thu gọn', (t) async {
+    phone(t);
+    final favs = FavoritesStore(
+      repo: FakeFavoritesRepository()
+        ..rows = [FavoriteRow(recipeId: 'r1', createdAt: DateTime.utc(2026, 12, 1))],
+    );
+    addTearDown(favs.dispose);
+    await favs.ensureLoaded();
+    await pumpTestApp(t,
+        auth: FakeAuth(isLoggedIn: true),
+        catalog: RecipeCatalog(repo: repo),
+        favorites: favs,
+        initialLocation: '/recipes/r1');
+    await t.pumpAndSettle();
+    FavoriteButton heart() => t.widget<FavoriteButton>(find.byType(FavoriteButton));
+    expect(heart().style, FavoriteStyle.onImage);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+
+    await t.drag(find.text('Nguyên liệu'), const Offset(0, -400));
+    await t.pumpAndSettle();
+    expect(heart().style, FavoriteStyle.light);
+    expect(heart().recipeId, 'r1');
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
   });
 }

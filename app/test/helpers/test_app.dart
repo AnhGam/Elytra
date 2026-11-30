@@ -29,13 +29,15 @@ class FakeAuth extends ChangeNotifier implements AuthGate {
 /// Dựng app với router thật, catalog riêng và trang chủ giả (không gọi Supabase).
 /// [store] null thì dùng store mới trên [FakeMealLogRepository], không hẹn giờ 0h.
 /// [homeBuilder] null thì trang chủ là chữ 'HOME'.
-/// Màn `/chat` dùng repo và lịch sử giả (ngân sách bữa báo mất mạng).
+/// Màn `/chat` dùng repo và lịch sử giả (ngân sách bữa báo mất mạng);
+/// [chatHistory] để dựng sẵn phiên cũ.
 Future<GoRouter> pumpTestApp(
   WidgetTester t, {
   required AuthGate auth,
   required RecipeCatalog catalog,
   DiaryStore? store,
   FavoritesStore? favorites,
+  FakeChatHistory? chatHistory,
   String initialLocation = '/recipes',
   WidgetBuilder? homeBuilder,
 }) async {
@@ -51,7 +53,7 @@ Future<GoRouter> pumpTestApp(
     chatBuilder: (_, meal) => ChatScreen(
       meal: meal,
       repo: FakeChatRepository()..budgetError = const ChatOffline(),
-      history: FakeChatHistory(),
+      history: chatHistory ?? FakeChatHistory(),
       onUnauthorized: () async {},
       animateTyping: false,
     ),
