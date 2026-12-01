@@ -10,6 +10,7 @@ import '../meal_logs/meal_log_repository.dart';
 import '../meal_logs/request_keys.dart';
 import 'chat_models.dart';
 import 'chat_repository.dart';
+import 'swap_request.dart';
 
 /// Nguồn khôi phục và xoá lịch sử chat (bản thật ở Task 4b).
 abstract class ChatHistorySource {
@@ -294,19 +295,28 @@ class ChatController extends ChangeNotifier {
   Future<void> sendText(String text) async {
     final t = text.trim();
     if (!canSend || t.isEmpty || t.length > _maxTextLength) return;
+    // Câu đổi món ("doi mon khac di") khi đang có thẻ: xử lý như Đổi món để server
+    // không trả lại món đang hiện, vẫn gửi kèm câu đã gõ.
+    final cur = _currentRecipe;
+    if (cur != null && isSwapRequest(t)) _reject(cur.id);
     await _exec(_baseRequest(message: t), label: t);
   }
 
   Future<void> swap() async {
     final cur = _currentRecipe;
     if (!canSend || cur == null) return;
+    _reject(cur.id);
+    await _exec(_baseRequest(), label: QuickChip.swap.label);
+  }
+
+  /// Đưa [id] vào cuối rejected (không trùng); quá giới hạn thì bỏ id cũ nhất.
+  void _reject(String id) {
     _rejected
-      ..remove(cur.id)
-      ..add(cur.id);
+      ..remove(id)
+      ..add(id);
     while (_rejected.length > _maxRejected) {
       _rejected.removeAt(0);
     }
-    await _exec(_baseRequest(), label: QuickChip.swap.label);
   }
 
   Future<void> howToCook() => _answer(ChatIntent.howToCook, QuickChip.howToCook);

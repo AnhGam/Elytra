@@ -164,7 +164,7 @@ Ghi nhật ký và seed tim được tiêm dưới dạng callback (`onLogged` =
 | Hành động | Request |
 |---|---|
 | `suggest()` ("Gợi ý món") | `{meal, rejectedIds}` |
-| `sendText(t)` | `{meal, message: t.trim(), rejectedIds}`. Rỗng hoặc dài hơn 500 ký tự thì không gửi |
+| `sendText(t)` | `{meal, message: t.trim(), rejectedIds}`. Rỗng hoặc dài hơn 500 ký tự thì không gửi. Có `currentRecipe` mà câu là yêu cầu đổi món (`isSwapRequest`: bỏ dấu, chữ thường, khớp cụm trong `kSwapPhrases` như "doi mon", "mon khac", "khac di") thì xử lý như `swap()` (thêm `currentRecipe.id` vào `rejectedIds`, quá 50 bỏ id cũ nhất) nhưng vẫn gửi `message: t` và bong bóng user hiện đúng câu đã gõ |
 | `swap()` ("Đổi món khác") | Thêm `currentRecipe.id` vào `rejectedIds` rồi gửi như `suggest` |
 | `howToCook()` / `nutrition()` | `{intent, recipeId: currentRecipe.id}`, luôn gửi `recipe_id` để server không phải đoán |
 | `accept()` ("Ăn món này") | `{meal, acceptedRecipeId, servings: 1, clientRequestId}`. Khoá lấy từ `RequestKeys.keyFor(LogRequest.recipe(refId, servings: 1, meal, date: today))`: sinh một lần khi bấm, giữ nguyên khi "Gửi lại" |

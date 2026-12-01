@@ -82,6 +82,37 @@ void main() {
     expect(c.rejectedIds.toSet(), hasLength(50));
   });
 
+  test('gõ câu đổi món khi có thẻ: như Đổi món nhưng gửi kèm câu đã gõ', () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([recommendWith('a'), recommendWith('b')]);
+    await c.suggest();
+    await c.sendText('doi mon khac di');
+    final body = repo.sent[1].toBody();
+    expect(body['rejected_recipe_ids'], ['a']);
+    expect(body['message'], 'doi mon khac di');
+    expect(c.rejectedIds, ['a']);
+    expect(c.turns.whereType<UserTurn>().last.text, 'doi mon khac di');
+  });
+
+  test('gõ câu đổi món khi chưa có thẻ: gửi như thường, rejected rỗng', () async {
+    final c = make();
+    await c.init();
+    repo.replies.add(recommendWith('a'));
+    await c.sendText('doi mon khac di');
+    expect(repo.sent.single.rejectedIds, isEmpty);
+    expect(repo.sent.single.message, 'doi mon khac di');
+  });
+
+  test('gõ câu thường khi có thẻ: không thêm vào rejected', () async {
+    final c = make();
+    await c.init();
+    repo.replies.addAll([recommendWith('a'), recommendWith('b')]);
+    await c.suggest();
+    await c.sendText('món nước ít dầu');
+    expect(repo.sent[1].rejectedIds, isEmpty);
+  });
+
   test('C4 đổi bữa và trò chuyện mới reset rejected', () async {
     final c = make();
     await c.init();
