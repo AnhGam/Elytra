@@ -12,13 +12,20 @@ void main() {
       'ăn món khác được không?',
       'khác đi',
       'đổi cái khác',
+      'đổi sang món khác',
     ]) {
       expect(isSwapRequest(t), isTrue, reason: t);
     }
   });
 
   test('câu không phải đổi món', () {
-    for (final t in ['món nước ít dầu', 'cách nấu món này', 'món này bao nhiêu kcal', '']) {
+    for (final t in [
+      'món nước ít dầu',
+      'cách nấu món này',
+      'món này bao nhiêu kcal',
+      'đổi sang bữa trưa',
+      '',
+    ]) {
       expect(isSwapRequest(t), isFalse, reason: t);
     }
   });

@@ -5,8 +5,7 @@ import '../recipes/recipe_text.dart';
 const kSwapPhrases = [
   'doi mon',
   'mon khac',
-  'doi sang',
-  'doi cai khac',
+  'doi sang mon', // không dùng 'doi sang': khớp nhầm "đổi sang bữa trưa"
   'cai khac',
   'khong thich mon nay',
   'an mon khac',
