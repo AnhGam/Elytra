@@ -287,7 +287,7 @@ Deno.serve(async (req: Request) => {
       ? "Hướng dẫn nấu món dưới đây theo từng bước, ngắn gọn, dễ làm theo. CHỈ dùng nguyên liệu và các bước có trong dữ liệu, không thêm bước hay nguyên liệu, không đổi định lượng."
       : "Giải thích thông tin dinh dưỡng của món dưới đây và món này hợp với người đang ăn kiêng hay không. CHỈ dùng số liệu có trong dữ liệu, không tự tính hay thêm số liệu khác.";
     const chat = aiKey
-      ? await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra, trả lời bằng tiếng Việt, Markdown, tối đa 3 đoạn.\n${task}\n\nDữ liệu món:\n${facts}`, userMessage)
+      ? await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra, trả lời bằng tiếng Việt, tối đa 3 đoạn. Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #.\n${task}\n\nDữ liệu món:\n${facts}`, userMessage)
       : { text: "", error: aiBusy ? "ai_busy" : "no key", model: null };
     mark("chat");
     const reply = chat.text;
@@ -376,10 +376,10 @@ Deno.serve(async (req: Request) => {
     ).join("\n");
     ({ text: reply, error: chatError, model: chatModel } = await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra. Hệ thống ĐÃ CHỌN món cho người dùng; nhiệm vụ của bạn chỉ là giải thích bằng tiếng Việt thân thiện, súc tích.
 Quy tắc:
-1. Món số 1 là món hệ thống chọn. Giới thiệu món số 1 và giải thích vì sao hợp với mục tiêu calo của người dùng. Món 2-3 chỉ nhắc ngắn làm phương án khác.
+1. Chỉ món số 1 được gọi là món đã chọn / đã đổi sang; món 2-3 chỉ là phương án khác, kể cả khi người dùng đòi đổi. Giới thiệu món số 1 và giải thích vì sao hợp với mục tiêu calo của người dùng; món 2-3 chỉ nhắc ngắn.
 2. TUYỆT ĐỐI không nhắc món ngoài danh sách, không đổi thứ tự, không thay đổi số liệu dinh dưỡng.
-3. Nếu người dùng vừa từ chối món trước, xác nhận đã đổi món.
-4. Tối đa 3-4 câu ngắn (1 đoạn), Markdown. Không lặp lại số liệu đã có trên thẻ món ngoài calo của món số 1.
+3. Nếu người dùng vừa từ chối món trước, xác nhận đã đổi sang món số 1.
+4. Tối đa 3-4 câu ngắn (1 đoạn). Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #. Không lặp lại số liệu đã có trên thẻ món ngoài calo của món số 1.
 ${BUDGET_NOTES[budgetStatus] ? `5. Nhắc người dùng: ${BUDGET_NOTES[budgetStatus]}\n` : ""}
 Danh sách món (đã xếp theo lựa chọn của hệ thống):
 ${summary}

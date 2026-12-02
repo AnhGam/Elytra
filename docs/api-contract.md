@@ -196,7 +196,8 @@ Trường có giá trị `null` được coi như không gửi (vd `'session_id'
 
 | Chip / hành động | Request |
 | --- | --- |
-| Mở màn Chat / "Gợi ý món" | `{ "meal_type": "lunch" }` |
+| Mở màn Chat | Không gửi request (chờ người dùng bấm chip để tiết kiệm lượt AI) |
+| "Gợi ý món" | `{ "meal_type": "lunch" }` |
 | Gõ tự do | `{ "session_id": "…", "meal_type": "lunch", "message": "Muốn ăn món nước, ít dầu mỡ", "rejected_recipe_ids": [...] }` |
 | "Đổi món khác" | Thêm id món đó vào `rejected_recipe_ids` rồi gửi lại: `{ "session_id": "…", "meal_type": "lunch", "rejected_recipe_ids": ["…"] }` |
 | "Ăn món này" | `{ "session_id": "…", "meal_type": "lunch", "accepted_recipe_id": "…", "client_request_id": "<uuid sinh 1 lần>" }` |
@@ -555,9 +556,9 @@ Mọi bảng đều bật RLS. Bảng nào không ghi quyền ghi ở đây thì
 - Món yêu thích được +0,1 điểm khi gợi ý và có `is_favorite: true` trong `suggested_recipes`.
 
 ```dart
-await supabase.from('user_favorite_recipes').insert({'recipe_id': id});                       // thích
-await supabase.from('user_favorite_recipes').delete().eq('recipe_id', id);                    // bỏ thích
-final favs = await supabase.from('user_favorite_recipes').select('recipe_id, created_at, recipes(*)'); // danh sách
+await supabase.from('user_favorite_recipes').insert({'recipe_id': id});                    // thích
+await supabase.from('user_favorite_recipes').delete().eq('recipe_id', id);                 // bỏ thích
+final favs = await supabase.from('user_favorite_recipes').select('recipe_id, created_at'); // danh sách (dữ liệu món lấy từ catalog)
 ```
 
 ### 5.2 Lịch sử chat (`chat_sessions`, `chat_messages`)
@@ -576,11 +577,11 @@ final favs = await supabase.from('user_favorite_recipes').select('recipe_id, cre
 
 `chat_error` (chỉ để theo dõi, app không cần đọc): lý do Gemini chat không trả lời khi `fallback = true`, vd `"timeout"`, `"HTTP 503: … high demand …"` (Google quá tải), `"HTTP 429: …"` (hết hạn mức), `"no key"`, `"ai_busy"` (vượt trần chung).
 `chat_model` (chỉ để theo dõi): model đã viết câu trả lời — `"omniroute/<model>"` (qua OmniRoute), `"gemini-flash-lite-latest"` (Gemini trực tiếp), `null` (câu mẫu).
-- App chỉ **đọc** và **xóa cả phiên** của mình; không thêm / sửa / xóa từng tin nhắn (bị RLS chặn). Chỉ `/recommend-ai` ghi (bằng quyền server, sau khi xác thực user), để dữ liệu nhận/từ chối món dùng hiệu chỉnh mô hình không bị sửa.
+- App chỉ **đọc** và **xóa phiên** của mình; không thêm / sửa / xóa từng tin nhắn (bị RLS chặn). "Xóa lịch sử chat" xóa mọi phiên theo `user_id` (RLS cho phép), không xóa từng phiên lẻ. Chỉ `/recommend-ai` ghi (bằng quyền server, sau khi xác thực user), để dữ liệu nhận/từ chối món dùng hiệu chỉnh mô hình không bị sửa.
 
 ```dart
 final history = await supabase.from('chat_messages').select().eq('session_id', sessionId).order('created_at');
-await supabase.from('chat_sessions').delete().eq('id', sessionId); // xóa cả phiên + tin nhắn
+await supabase.from('chat_sessions').delete().eq('user_id', userId); // xóa toàn bộ lịch sử chat + tin nhắn của mình
 ```
 
 ---
