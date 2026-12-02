@@ -39,6 +39,10 @@ class AppColors {
   static const fatContainer = Color(0xFFEEF2FF);
   static const onFatContainer = Color(0xFF4F46E5);
   static const fatOutline = Color(0xFFC7D2FE);
+
+  // Yêu thích
+  static const favorite = Color(0xFFEC4899); // tim đã thích, số đếm Yêu thích
+  static const favoriteContainer = Color(0xFFFCE7F3); // nền segmented/ô trống Yêu thích
 }
 
 /// Theme chung: font Be Vietnam Pro, màu chủ đạo xanh lá, nền xám nhạt

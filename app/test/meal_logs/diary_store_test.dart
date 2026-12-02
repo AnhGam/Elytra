@@ -43,6 +43,43 @@ void main() {
     expect(s.historyView(r.from, r.to)!.days.last.kcal, 100);
   });
 
+  test('applyLogged: Dashboard và history đổi ngay; undoAdd trả lại', () async {
+    await s.ensureDay(s.today);
+    final r = rangeEnding(s.today, 7);
+    await s.ensureHistory(r.from, r.to);
+    final res = s.applyLogged(item(id: 'L', kcal: 442), budgetAfter(442),
+        meal: MealType.dinner);
+    expect(res.replayed, isFalse);
+    expect(s.day(s.today).log!.find('L'), isNotNull);
+    expect(s.day(s.today).log!.mealOf('L'), MealType.dinner);
+    expect(s.historyView(r.from, r.to)!.days.last.kcal, 442);
+    await s.undoAdd(res);
+    expect(s.day(s.today).log!.find('L'), isNull);
+    expect(repo.calls.where((c) => c.$1 == 'delete').map((c) => c.$2), ['L']);
+  });
+
+  test('applyLogged: item thiếu date/meal thì lấy hôm nay và bữa truyền vào', () async {
+    await s.ensureDay(s.today);
+    s.applyLogged(item(id: 'L'), budgetAfter(100), meal: MealType.snack);
+    expect(s.day(s.today).log!.mealOf('L'), MealType.snack);
+  });
+
+  test('applyLogged: theo date/meal của item; làm mới history chứa ngày đó', () async {
+    const yesterday = '2026-11-10';
+    await s.ensureDay(yesterday);
+    final r = rangeEnding(s.today, 7);
+    await s.ensureHistory(r.from, r.to);
+    repo.calls.clear();
+    final res = s.applyLogged(
+        item(id: 'L', date: yesterday, mealType: MealType.lunch), budgetAfter(100),
+        meal: MealType.dinner, replayed: true);
+    expect(res.replayed, isTrue);
+    expect(s.day(yesterday).log!.mealOf('L'), MealType.lunch);
+    await pumpEventQueue();
+    expect(repo.calls.where((c) => c.$1 == 'getDay').map((c) => c.$2), [yesterday]);
+    expect(repo.calls.where((c) => c.$1 == 'getHistory'), hasLength(1));
+  });
+
   test('add/delete làm mới mọi khoảng history chứa ngày đó', () async {
     for (final n in [7, 30]) {
       final r = rangeEnding(s.today, n);

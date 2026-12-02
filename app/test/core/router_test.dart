@@ -1,5 +1,7 @@
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/core/router.dart';
+import 'package:elytra/features/chat/chat_screen.dart';
+import 'package:elytra/features/home/dashboard_screen.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,5 +80,52 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Sắp có'), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  test('parseChatMeal: bữa hợp lệ thì dùng, sai/thiếu thì theo giờ', () {
+    final now = DateTime.utc(2026, 12, 4, 19);
+    expect(parseChatMeal({'meal': 'lunch'}, now), MealType.lunch);
+    expect(parseChatMeal({'meal': 'brunch'}, now), MealType.dinner);
+    expect(parseChatMeal({}, now), MealType.dinner);
+  });
+
+  testWidgets('/chat che thanh tab, nhận bữa từ query', (t) async {
+    final r = await pumpTestApp(t,
+        auth: FakeAuth(isLoggedIn: true),
+        catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+        initialLocation: '/recipes');
+    await t.pumpAndSettle();
+    r.push('/chat?meal=lunch');
+    await t.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Trợ lý Elytra'), findsOneWidget);
+    expect(t.widget<ChatScreen>(find.byType(ChatScreen)).meal, MealType.lunch);
+  });
+
+  testWidgets('FAB Tìm món mở /chat thay vì Sắp có', (t) async {
+    await pumpTestApp(t,
+        auth: FakeAuth(isLoggedIn: true),
+        catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+        initialLocation: '/recipes');
+    await t.pumpAndSettle();
+    await t.tap(find.byType(FloatingActionButton));
+    await t.pumpAndSettle();
+    expect(find.text('Sắp có'), findsNothing);
+    expect(find.text('Trợ lý Elytra'), findsOneWidget);
+  });
+
+  testWidgets('FAB ở Tìm món sau khi đã mở Dashboard: mở /chat, không trùng Hero', (t) async {
+    final r = await pumpTestApp(t,
+        auth: FakeAuth(isLoggedIn: true),
+        catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+        initialLocation: '/home',
+        homeBuilder: (_) => const DashboardScreen());
+    await t.pumpAndSettle();
+    r.go('/recipes');
+    await t.pumpAndSettle();
+    await t.tap(find.byType(FloatingActionButton));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.text('Trợ lý Elytra'), findsOneWidget);
   });
 }

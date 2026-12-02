@@ -13,6 +13,7 @@ MealLogItem item({
   double? servings,
   double? amountG,
   String? date,
+  MealType? mealType,
 }) =>
     MealLogItem(
       id: id,
@@ -22,7 +23,15 @@ MealLogItem item({
       amountG: amountG,
       macros: Macros(kcal: kcal, proteinG: proteinG, carbsG: carbsG, fatG: fatG),
       date: date,
+      mealType: mealType,
     );
+
+/// Ngân sách ngày sau khi đã ăn [kcal] (mục tiêu [target]).
+Budget budgetAfter(double kcal, {double target = 1968}) {
+  final t = Macros(kcal: target);
+  final c = Macros(kcal: kcal);
+  return Budget(target: t, consumed: c, remaining: t - c);
+}
 
 /// Nhật ký ngày giả; budget tính từ [items].
 DayLog dayLog({

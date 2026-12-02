@@ -107,6 +107,10 @@ class DiaryStore extends ChangeNotifier {
   late String _today;
   int _generation = 0; // tăng mỗi lần clear để bỏ kết quả tải cũ
 
+  /// Đổi mỗi lần store bị xoá (đăng xuất / đổi user); nơi giữ kết quả về muộn
+  /// so với giá trị đã chụp để không ghi vào nhật ký của user khác.
+  int get generation => _generation;
+
   final Map<String, DayEntry> _days = {};
   final Map<String, Future<void>> _dayFlights = {};
   final Map<String, int> _dayTokens = {}; // chỉ lượt tải mới nhất của một ngày được ghi
@@ -306,6 +310,17 @@ class DiaryStore extends ChangeNotifier {
       _afterMutation(date);
     }
     return r;
+  }
+
+  /// Đưa món đã được ghi ở nơi khác (vd. Chat "Ăn món này") vào cache, cùng đường
+  /// cập nhật với [add]. Ngày thiếu thì lấy hôm nay, bữa thiếu thì lấy [meal].
+  /// Kết quả dùng được cho [undoAdd].
+  AddResult applyLogged(MealLogItem item, Budget budget,
+      {required MealType meal, bool replayed = false}) {
+    final date = item.date ?? _today;
+    _upsert(date, item, item.mealType ?? meal, budget);
+    _afterMutation(date);
+    return AddResult(item: item, budget: budget, replayed: replayed);
   }
 
   /// Sửa lượng của món; lỗi thì ném và không đổi cache.

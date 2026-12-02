@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:elytra/core/theme.dart';
+import 'package:elytra/features/favorites/widgets/favorite_button.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
@@ -154,7 +155,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       backgroundColor: AppColors.background,
       body: CustomScrollView(
         slivers: [
-          _HeroAppBar(recipe: recipe, onBack: _back),
+          _HeroAppBar(id: widget.id, recipe: recipe, onBack: _back),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
             sliver: SliverList.list(
@@ -344,8 +345,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
 /// Ảnh đầu trang 240; cuộn lên thì thu về thanh trắng có nút quay lại + tên món
 class _HeroAppBar extends StatelessWidget {
-  const _HeroAppBar({required this.recipe, required this.onBack});
+  const _HeroAppBar({
+    required this.id,
+    required this.recipe,
+    required this.onBack,
+  });
 
+  final String id;
   final Recipe? recipe;
   final VoidCallback onBack;
 
@@ -393,7 +399,9 @@ class _HeroAppBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 8),
+                  FavoriteButton(recipeId: id),
+                  const SizedBox(width: 4),
                 ],
               ),
             );
@@ -429,6 +437,14 @@ class _HeroAppBar extends StatelessWidget {
                 left: 12,
                 top: top + 4,
                 child: _CircleBackButton(onPressed: onBack),
+              ),
+              Positioned(
+                right: 12,
+                top: top + 4,
+                child: FavoriteButton(
+                  recipeId: id,
+                  style: FavoriteStyle.onImage,
+                ),
               ),
             ],
           );

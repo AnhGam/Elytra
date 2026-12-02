@@ -1,4 +1,7 @@
 import 'package:elytra/core/meal_time.dart';
+import 'package:elytra/features/favorites/favorites_repository.dart';
+import 'package:elytra/features/favorites/favorites_scope.dart';
+import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/home/dashboard_screen.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
@@ -8,7 +11,9 @@ import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
+import '../helpers/fake_favorites_repository.dart';
 import '../helpers/fake_meal_log_repository.dart';
 import '../helpers/fake_recipe_repository.dart';
 import '../helpers/meal_log_fixtures.dart';
@@ -136,11 +141,27 @@ void main() {
     expect(find.text('Thứ Tư, 11 tháng 11'), findsOneWidget);
   });
 
-  testWidgets('Trợ lý AI: snackbar Sắp có', (t) async {
-    await pumpDashboard(t);
+  testWidgets('Trợ lý AI mở /chat', (t) async {
+    final router = GoRouter(routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) => DiaryScope(
+          store: store,
+          child: RecipeScope(
+            catalog: RecipeCatalog(repo: recipeRepo),
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+      GoRoute(path: '/chat', builder: (_, _) => const Text('CHAT')),
+    ]);
+    addTearDown(router.dispose);
+    await t.pumpWidget(MaterialApp.router(routerConfig: router));
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Trợ lý AI'));
-    await t.pump();
-    expect(find.text('Sắp có'), findsOneWidget);
+    await t.pumpAndSettle();
+    expect(find.text('CHAT'), findsOneWidget);
+    expect(find.text('Sắp có'), findsNothing);
   });
 
   testWidgets('món đang chờ xoá bị trừ khỏi Dashboard', (t) async {
@@ -164,5 +185,36 @@ void main() {
     await pumpDashboard(t, width: 320);
     expect(t.takeException(), isNull);
     expect(find.text('7 ngày qua'), findsOneWidget);
+  });
+  testWidgets('bấm tim ở nơi khác không dựng lại Dashboard; vẫn tải sẵn món yêu thích', (t) async {
+    final favRepo = FakeFavoritesRepository()..rows = [FavoriteRow(recipeId: 'a')];
+    final favs = FavoritesStore(repo: favRepo);
+    addTearDown(favs.dispose);
+    await t.pumpWidget(MaterialApp(
+      home: FavoritesScope(
+        store: favs,
+        child: DiaryScope(
+          store: store,
+          child: RecipeScope(
+            catalog: RecipeCatalog(repo: recipeRepo),
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(favs.ids, ['a']);
+
+    final rebuilt = <Widget>[];
+    final old = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e.widget);
+    try {
+      await favs.toggle('b');
+      await t.pump();
+    } finally {
+      debugOnRebuildDirtyWidget = old;
+    }
+    expect(favs.isFavorite('b'), isTrue);
+    expect(rebuilt.whereType<DashboardScreen>(), isEmpty);
   });
 }

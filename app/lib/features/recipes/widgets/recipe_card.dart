@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import 'package:elytra/core/theme.dart';
+import 'package:elytra/features/favorites/widgets/favorite_button.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_search_controller.dart';
 import 'package:elytra/features/recipes/recipe_text.dart';
@@ -38,7 +39,7 @@ class RecipeImage extends StatelessWidget {
   }
 }
 
-/// Thẻ món trong danh sách tìm kiếm
+/// Thẻ món trong danh sách tìm kiếm, tim yêu thích ở góc phải trên ảnh
 class RecipeCard extends StatelessWidget {
   const RecipeCard({super.key, required this.recipe, required this.onTap});
 
@@ -100,6 +101,15 @@ class RecipeCard extends StatelessWidget {
                           color: AppColors.textPrimary,
                         ),
                       ),
+                    ),
+                  ),
+                  // Hình tim 40 cách mép 8 (vùng chạm 48)
+                  Positioned(
+                    right: 4,
+                    top: 4,
+                    child: FavoriteButton(
+                      recipeId: r.id,
+                      style: FavoriteStyle.onImage,
                     ),
                   ),
                   Positioned(
