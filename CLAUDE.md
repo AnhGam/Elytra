@@ -15,6 +15,7 @@ Elytra: app Android (Flutter) gợi ý dinh dưỡng và món ăn. Mọi con s�
 - `docs/design/sprint4/README.md` – thiết kế và quy ước màn hình Sprint 4 (Tìm kiếm món, Chi tiết món), kèm node Figma và ảnh trong `screens/`. Thiết kế triển khai đã duyệt: `docs/superpowers/specs/2026-10-28-recipe-search-detail-design.md`.
 - `docs/design/sprint5/README.md` – thiết kế và quy ước màn hình Sprint 5 (Dashboard, Ghi bữa ăn, Nhật ký), kèm node Figma và ảnh trong `screens/`. Thiết kế triển khai đã duyệt: `docs/superpowers/specs/2026-11-11-dashboard-diary-design.md`.
 - `docs/design/sprint6/README.md` – thiết kế và quy ước màn hình Sprint 6 (Chat AI, Món yêu thích), kèm node Figma và ảnh trong `screens/`. Thiết kế triển khai: `docs/superpowers/specs/2026-12-04-chat-favorites-design.md`. Figma MCP đã hết lượt (gói Starter): số đo lấy từ `screens/`, cần chính xác thì đọc `Elytra.fig` local bằng `fig-inspect` (xem plan Sprint 6).
+- `docs/design/sprint7/README.md` – thiết kế và quy ước màn hình Sprint 7 (Cộng đồng, Form đóng góp, Món của tôi, Admin, Cá nhân), kèm node Figma và ảnh trong `screens/`. Số đo lấy từ `screens/` hoặc `Elytra.fig` local (Figma MCP vẫn hết lượt).
 
 ## Lệnh (chạy trong `app/`)
 
