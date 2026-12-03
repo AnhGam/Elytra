@@ -19,7 +19,7 @@ abstract class CommunityRepository {
   Future<List<MyRecipe>> myRecipes();
   Future<RecipeDraft> loadDraft(String id);
 
-  /// Chỉ trả nguyên liệu đang hoạt động (RLS lọc nguyên liệu đã tắt).
+  /// Chỉ trả nguyên liệu đang hoạt động (lọc `is_active`, không dựa vào RLS).
   Future<Map<String, FoodHit>> activeIngredients(List<String> ids);
 
   /// Tải ảnh lên thư mục của mình, trả URL công khai.
@@ -97,17 +97,14 @@ class SupabaseCommunityRepository implements CommunityRepository {
   Future<Map<String, FoodHit>> activeIngredients(List<String> ids) =>
       _guard(() async {
         if (ids.isEmpty) return <String, FoodHit>{};
+        // Lọc is_active rõ ràng: RLS của admin trả cả nguyên liệu đã tắt
         final rows = await supabase
             .from('ingredients')
             .select(
-                'id, name_vi, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g, density_g_per_ml')
-            .inFilter('id', ids);
-        final out = <String, FoodHit>{};
-        for (final r in rows) {
-          final h = FoodHit.fromRow(Map<String, dynamic>.from(r), FoodKind.ingredient);
-          out[h.id] = h;
-        }
-        return out;
+                'id, name_vi, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g, density_g_per_ml, is_active')
+            .inFilter('id', ids)
+            .eq('is_active', true);
+        return activeHitsFromRows(rows);
       });
 
   @override

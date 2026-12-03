@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:elytra/features/community/community_models.dart';
 import 'package:elytra/features/community/community_repository.dart';
+import 'package:elytra/features/community/draft_builder.dart';
 import 'package:elytra/features/meal_logs/meal_log_models.dart';
 
 /// Bản giả của [CommunityRepository] dùng trong test.
@@ -18,6 +19,10 @@ class FakeCommunityRepository implements CommunityRepository {
 
   Map<String, RecipeDraft> drafts = {};
   Map<String, FoodHit> active = {};
+
+  /// Nếu đặt: `activeIngredients` đọc dòng `ingredients` thô (như admin, có cả
+  /// dòng `is_active = false`) thay cho [active].
+  List<Map<String, dynamic>>? ingredientRows;
   SubmitResult? submitResult;
 
   /// Lỗi ném một lần theo tên hàm (`listCommunity`, `submit`, `deleteMine`, ...).
@@ -91,6 +96,13 @@ class FakeCommunityRepository implements CommunityRepository {
   Future<Map<String, FoodHit>> activeIngredients(List<String> ids) async {
     activeCalls++;
     _fail('activeIngredients');
+    final rows = ingredientRows;
+    if (rows != null) {
+      return activeHitsFromRows([
+        for (final r in rows)
+          if (ids.contains('${r['id']}')) r,
+      ]);
+    }
     return {
       for (final id in ids)
         if (active[id] != null) id: active[id]!,

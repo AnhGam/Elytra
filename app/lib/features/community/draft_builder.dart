@@ -95,3 +95,11 @@ List<DraftIngredient> markUnavailable(
           : i.copyWith(unavailable: true),
   ];
 }
+
+/// Dòng `ingredients` → [FoodHit] theo id, chỉ giữ nguyên liệu đang dùng
+/// (`is_active = true`). Không dựa vào RLS: admin đọc được cả dòng đã tắt.
+Map<String, FoodHit> activeHitsFromRows(List rows) => {
+      for (final r in rows)
+        if (r is Map && r['is_active'] == true && r['id'] != null)
+          '${r['id']}': FoodHit.fromRow(Map<String, dynamic>.from(r), FoodKind.ingredient),
+    };

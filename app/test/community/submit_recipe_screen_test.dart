@@ -84,6 +84,33 @@ void main() {
     return ctl;
   }
 
+  testWidgets('W1b admin sửa món: gửi gặp INGREDIENT_NOT_FOUND, dòng đã tắt có "Thay"',
+      (t) async {
+    repo.drafts['x'] = RecipeDraft(
+      id: 'x',
+      title: 'Bánh xèo chay',
+      category: 'mon_chay',
+      imageUrl: 'https://x/user-recipe-images/u/a.jpg',
+      ingredients: [di('a', 150, IngredientUnit.g), di('b', 200, IngredientUnit.g)],
+      steps: const [DraftStep(key: 0, title: 'Sơ chế', description: 'Rửa rau')],
+    );
+    // Admin đọc được cả nguyên liệu đã tắt
+    repo.ingredientRows = [
+      for (final (id, on) in [('a', true), ('b', false)])
+        {'id': id, 'name_vi': 'Nguyên liệu $id', 'calories_per_100g': 100, 'is_active': on},
+    ];
+    repo.failOnce['submit'] = const IngredientUnavailable();
+    await pumpForm(t, editId: 'x');
+    expect(find.text('Thay'), findsNothing);
+    await t.tap(find.byKey(const Key('step-tab-2')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('primary-action')));
+    await t.pumpAndSettle();
+    expect(find.text('Bước 2/3'), findsOneWidget);
+    expect(find.text('Nguyên liệu không còn dùng, hãy thay hoặc xoá'), findsOneWidget);
+    expect(find.text('Thay'), findsOneWidget);
+  });
+
   testWidgets('W1 sửa món bị từ chối: banner lý do ở bước 1; dòng ngừng dùng có "Thay"',
       (t) async {
     repo.drafts['x'] =

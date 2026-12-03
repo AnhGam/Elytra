@@ -81,4 +81,37 @@ void main() {
     expect(d.ingredients.single.amount, 80);
     expect(d.ingredients.single.unit, IngredientUnit.g);
   });
+
+  Map<String, dynamic> ingredientRow(String id, {required bool active}) => {
+        'id': id,
+        'name_vi': 'Nguyên liệu $id',
+        'calories_per_100g': 100,
+        'protein_per_100g': 1,
+        'fat_per_100g': 2,
+        'carbs_per_100g': 3,
+        'density_g_per_ml': 1,
+        'is_active': active,
+      };
+
+  test('D6 activeHitsFromRows bỏ dòng is_active = false (admin đọc được cả dòng đã tắt)', () {
+    final hits = activeHitsFromRows([
+      ingredientRow('a', active: true),
+      ingredientRow('b', active: false),
+      {'id': 'c', 'name_vi': 'Thiếu cột is_active'},
+    ]);
+    expect(hits.keys, ['a']);
+  });
+
+  test('D7 loadDraft với dòng đã tắt (như admin sửa món): dòng đó unavailable', () {
+    final d = buildDraft(
+      recipeRow(),
+      [ingRow('a', 100, 'g', 0), ingRow('b', 50, 'g', 1)],
+      activeHitsFromRows([
+        ingredientRow('a', active: true),
+        ingredientRow('b', active: false),
+      ]),
+    );
+    expect(d.ingredients.map((i) => (i.ingredientId, i.unavailable)),
+        [('a', false), ('b', true)]);
+  });
 }

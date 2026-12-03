@@ -259,6 +259,31 @@ void main() {
     expect(repo.submitCalls.length, 1);
   });
 
+  test('S9c INGREDIENT_NOT_FOUND khi repo trả cả dòng đã tắt (admin): đánh dấu đúng dòng',
+      () async {
+    fill();
+    repo.failOnce['submit'] = const IngredientUnavailable();
+    repo.ingredientRows = [
+      for (final (id, on) in [('a', true), ('b', false)])
+        {
+          'id': id,
+          'name_vi': 'Nguyên liệu $id',
+          'calories_per_100g': 100,
+          'protein_per_100g': 10,
+          'fat_per_100g': 5,
+          'carbs_per_100g': 10,
+          'is_active': on,
+        },
+    ];
+    await c.submit();
+    expect(c.step, 1);
+    expect(
+      c.draft.ingredients.where((i) => i.unavailable).map((i) => i.ingredientId),
+      ['b'],
+    );
+    expect(c.errors['ingredients'], isNull);
+  });
+
   test('S9b INGREDIENT_NOT_FOUND mà mọi dòng vẫn hoạt động → lỗi chung ở bước 2', () async {
     fill();
     repo.failOnce['submit'] = const IngredientUnavailable();
