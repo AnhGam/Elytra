@@ -13,42 +13,75 @@ Set<int> _allergenSet(Object? v) => {
             parseNum(e['allergen_id'])!.toInt(),
     };
 
+/// Mã chất dị ứng trong `ai_review.allergens` → id bảng `allergens` (api-contract mục 2).
+const kAllergenIdByCode = {
+  'seafood': 1,
+  'egg': 2,
+  'dairy': 3,
+  'peanut': 4,
+  'tree_nut': 5,
+  'soy': 6,
+  'gluten': 7,
+  'sesame': 8,
+};
+
 /// Kết quả AI chấm sẵn; chỉ để tham khảo, mọi phần đều có thể thiếu.
 class AiReview {
   const AiReview({
     this.isDish,
     this.suggestedCategory,
+    this.categoryProbability,
     this.categoryMatches,
     this.kcalLevel,
+    this.allergens = const {},
     this.warnings = const [],
+    this.reviewedAt,
   });
 
   final double? isDish;
   final String? suggestedCategory;
+  final double? categoryProbability;
   final bool? categoryMatches;
 
   /// 0 quá thấp ... 4 quá cao.
   final int? kcalLevel;
+
+  /// Xác suất có từng chất dị ứng, theo id bảng `allergens` (bỏ mã lạ).
+  final Map<int, double> allergens;
   final List<String> warnings;
+  final DateTime? reviewedAt;
+
+  /// Chất dị ứng AI cho là có (xác suất ≥ [threshold]), id tăng dần.
+  List<int> detectedAllergens({double threshold = 0.5}) =>
+      [for (final e in allergens.entries) if (e.value >= threshold) e.key]..sort();
 
   static AiReview? fromJson(Object? j) {
     if (j is! Map) return null;
     final cat = j['category'];
     final kcal = j['kcal_plausibility'];
     final level = kcal is Map ? parseNum(kcal['level'])?.toInt() : null;
+    final al = j['allergens'];
     return AiReview(
       isDish: parseNum(j['is_dish']),
       suggestedCategory: cat is Map ? _str(cat['suggested']) : null,
+      categoryProbability: cat is Map ? parseNum(cat['probability']) : null,
       categoryMatches:
           cat is Map && cat['matches_submitted'] is bool
               ? cat['matches_submitted'] as bool
               : null,
       kcalLevel: level != null && level >= 0 && level <= 4 ? level : null,
+      allergens: {
+        if (al is Map)
+          for (final e in al.entries)
+            if (kAllergenIdByCode[e.key] != null && parseNum(e.value) != null)
+              kAllergenIdByCode[e.key]!: parseNum(e.value)!,
+      },
       warnings: [
         if (j['warnings'] is List)
           for (final w in j['warnings'] as List)
             if (w is String) w,
       ],
+      reviewedAt: parseUtc(j['reviewed_at']),
     );
   }
 }

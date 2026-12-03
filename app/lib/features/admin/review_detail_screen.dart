@@ -11,6 +11,7 @@ import 'package:elytra/features/admin/admin_gate.dart';
 import 'package:elytra/features/admin/admin_models.dart';
 import 'package:elytra/features/admin/admin_repository.dart';
 import 'package:elytra/features/admin/review_queue.dart';
+import 'package:elytra/features/admin/widgets/ai_review_panel.dart';
 import 'package:elytra/features/admin/widgets/reject_sheet.dart';
 import 'package:elytra/features/admin/widgets/review_queue_card.dart';
 import 'package:elytra/features/chat/widgets/suggestion_card.dart';
@@ -71,6 +72,11 @@ class _ReviewDetailScreenState extends State<ReviewDetailScreen> {
   /// Đã đọc bản mới sau RECIPE_CHANGED: khi đóng màn trả [Updated] cho hàng chờ.
   bool _updated = false;
 
+  /// Khối AI chấm sẵn; [_aiFresh]: vừa chấm ở màn này (trả về hàng chờ khi đóng).
+  AiPanelState _aiState = AiPanelState.idle;
+  AiReview? _ai;
+  bool _aiFresh = false;
+
   @override
   void initState() {
     super.initState();
@@ -82,7 +88,11 @@ class _ReviewDetailScreenState extends State<ReviewDetailScreen> {
     try {
       final d = await _repo.reviewDetail(widget.id);
       if (!mounted) return;
-      setState(() => _detail = d);
+      setState(() {
+        _detail = d;
+        _ai = d.aiReview ?? widget.initial?.aiReview;
+        _aiState = _ai != null ? AiPanelState.done : AiPanelState.idle;
+      });
     } on Forbidden {
       _markNotAdmin();
     } catch (_) {
@@ -109,6 +119,10 @@ class _ReviewDetailScreenState extends State<ReviewDetailScreen> {
         _detail = d;
         _reloading = false;
         _updated = true;
+        // Bản mới: bỏ kết quả AI cũ
+        _ai = null;
+        _aiFresh = false;
+        _aiState = AiPanelState.idle;
       });
     } catch (_) {
       if (!mounted) return;
@@ -119,10 +133,50 @@ class _ReviewDetailScreenState extends State<ReviewDetailScreen> {
     }
   }
 
+  /// Admin bấm "Nhờ AI chấm" / "Chấm lại" / "Thử lại". Chỉ gọi khi admin bấm.
+  Future<void> _requestAi() async {
+    final d = _detail;
+    if (d == null || _aiState == AiPanelState.loading) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _aiState = AiPanelState.loading);
+    try {
+      final r = await _repo.aiReview(d.id);
+      if (!mounted || _detail?.submittedAtRaw != d.submittedAtRaw) return;
+      setState(() {
+        if (r == null) {
+          // 200 với ai_review null: AI lỗi / hết hạn mức
+          _aiState = AiPanelState.failed;
+        } else {
+          _ai = r;
+          _aiFresh = true;
+          _aiState = AiPanelState.done;
+        }
+      });
+    } on RecipeNotPending {
+      messenger.showSnackBar(const SnackBar(content: Text('Món đã được xử lý')));
+      if (mounted) _leave(Gone(d.id));
+    } on RecipeNotFound {
+      messenger.showSnackBar(const SnackBar(content: Text('Món không còn tồn tại')));
+      if (mounted) _leave(Gone(d.id));
+    } on Forbidden {
+      _markNotAdmin();
+    } catch (_) {
+      // Lỗi mạng, 5xx, lỗi lạ: admin duyệt tay
+      if (mounted) setState(() => _aiState = AiPanelState.failed);
+    }
+  }
+
+  /// Có thay đổi cần báo hàng chờ khi đóng màn (bản mới hoặc kết quả AI mới).
+  bool get _hasUpdate => _updated || _aiFresh;
+
   void _leave([ReviewOutcome? out]) {
     final base = widget.initial;
     final d = _detail;
-    out ??= _updated && base != null && d != null ? Updated(pendingFromDetail(d, base)) : null;
+    if (out == null && _hasUpdate && base != null && d != null) {
+      var p = pendingFromDetail(d, base);
+      if (_aiFresh && _ai != null) p = p.copyWith(aiReview: _ai);
+      out = Updated(p);
+    }
     context.pop(out);
   }
 
@@ -204,7 +258,7 @@ class _ReviewDetailScreenState extends State<ReviewDetailScreen> {
     final pending = d?.status == RecipeStatus.pending;
     final canAct = d != null && pending && !_busy && !_reloading;
     return PopScope(
-      canPop: !_updated,
+      canPop: !_hasUpdate,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _leave();
       },
@@ -252,7 +306,18 @@ class _ReviewDetailScreenState extends State<ReviewDetailScreen> {
               ),
             Expanded(
               child: d != null
-                  ? _Body(detail: d, initial: base)
+                  ? _Body(
+                      detail: d,
+                      aiPanel: (names) => AiReviewPanel(
+                        state: _aiState,
+                        review: _ai,
+                        submittedCategory: d.category,
+                        onRequest: () => unawaited(_requestAi()),
+                        taggedAllergenIds: d.allergenIds,
+                        allergenNames: names,
+                        now: now,
+                      ),
+                    )
                   : _loadFailed
                       ? _LoadFailed(onRetry: () => unawaited(_load()))
                       : const _BodySkeleton(),
@@ -384,10 +449,12 @@ class _ChangedBanner extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.detail, required this.initial});
+  const _Body({required this.detail, required this.aiPanel});
 
   final ReviewDetail detail;
-  final PendingRecipe? initial;
+
+  /// Khối AI chấm sẵn, nhận tên chất dị ứng theo id.
+  final Widget Function(Map<int, String> allergenNames) aiPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -448,8 +515,8 @@ class _Body extends StatelessWidget {
               ],
               const SizedBox(height: 16),
               _NutritionCard(detail: d, allergenNames: allergenNames),
-              // Khối AI chấm sẵn: Task 13
-              const SizedBox.shrink(),
+              const SizedBox(height: 16),
+              aiPanel(allergenNames),
               const SizedBox(height: 24),
               DetailSectionHeader(
                 title: 'Nguyên liệu',

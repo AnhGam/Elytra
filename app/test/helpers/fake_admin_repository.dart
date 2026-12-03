@@ -18,6 +18,9 @@ class FakeAdminRepository implements AdminRepository {
 
   final List<(String, bool, String, String?)> reviewCalls = [];
 
+  /// Id món đã gọi `aiReview`, theo thứ tự.
+  final List<String> aiCalls = [];
+
   /// Trang đã gọi `pending`, theo thứ tự.
   final List<int> pendingPages = [];
 
@@ -67,6 +70,7 @@ class FakeAdminRepository implements AdminRepository {
 
   @override
   Future<AiReview?> aiReview(String recipeId) async {
+    aiCalls.add(recipeId);
     final g = aiGate;
     if (g != null) await g.future;
     _fail('aiReview');
