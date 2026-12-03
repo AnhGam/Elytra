@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/core/router.dart';
+import 'package:elytra/features/admin/admin_gate.dart';
 import 'package:elytra/features/chat/chat_screen.dart';
 import 'package:elytra/features/home/dashboard_screen.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
@@ -127,5 +130,124 @@ void main() {
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
     expect(find.text('Trợ lý Elytra'), findsOneWidget);
+  });
+  group('Sprint 7: route mới và chặn /admin', () {
+    String path(r) => r.routerDelegate.currentConfiguration.uri.path;
+
+    testWidgets('deep link /admin khi không phải admin → /profile', (t) async {
+      final gate = AdminGate(check: () async => false);
+      addTearDown(gate.dispose);
+      await gate.refresh();
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          admin: gate,
+          initialLocation: '/admin');
+      await t.pumpAndSettle();
+      expect(path(r), '/profile');
+    });
+
+    testWidgets('không có gate → /admin bị chặn', (t) async {
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          initialLocation: '/admin');
+      await t.pumpAndSettle();
+      expect(path(r), '/profile');
+    });
+
+    testWidgets('gate đang kiểm: ở lại /admin/review/x; biết không phải admin → /profile',
+        (t) async {
+      final answer = Completer<bool>();
+      final gate = AdminGate(check: () => answer.future);
+      addTearDown(gate.dispose);
+      final pending = gate.refresh();
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          admin: gate,
+          initialLocation: '/admin/review/x');
+      await t.pumpAndSettle();
+      expect(gate.status, AdminStatus.unknown);
+      expect(path(r), '/admin/review/x');
+      answer.complete(false);
+      await pending;
+      await t.pumpAndSettle();
+      expect(path(r), '/profile');
+    });
+
+    testWidgets('FORBIDDEN giữa chừng ở màn admin mở bằng push → về /profile', (t) async {
+      final gate = AdminGate(check: () async => true);
+      addTearDown(gate.dispose);
+      await gate.refresh();
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          admin: gate,
+          initialLocation: '/profile');
+      await t.pumpAndSettle();
+      String top() => r.routerDelegate.currentConfiguration.last.matchedLocation;
+      unawaited(r.push('/admin'));
+      await t.pumpAndSettle();
+      unawaited(r.push('/admin/review/x'));
+      await t.pumpAndSettle();
+      expect(top(), '/admin/review/x');
+      gate.markNotAdmin();
+      await t.pumpAndSettle();
+      expect(top(), '/profile');
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('admin mở được /admin/ingredients/new (không hiểu new là id)',
+        (t) async {
+      final gate = AdminGate(check: () async => true);
+      addTearDown(gate.dispose);
+      await gate.refresh();
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          admin: gate,
+          initialLocation: '/admin/ingredients/new');
+      await t.pumpAndSettle();
+      expect(path(r), '/admin/ingredients/new');
+      expect(find.text('Thêm nguyên liệu'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+
+    testWidgets('/recipes?view=favorites mở sẵn Yêu thích rồi bỏ query', (t) async {
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          initialLocation: '/recipes?view=favorites');
+      await t.pumpAndSettle();
+      expect(find.text('Tìm trong món yêu thích'), findsOneWidget);
+      expect(r.routerDelegate.currentConfiguration.uri.toString(), '/recipes');
+    });
+
+    testWidgets('/community/new che thanh tab', (t) async {
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          initialLocation: '/recipes');
+      await t.pumpAndSettle();
+      r.push('/community/new');
+      await t.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Đóng góp công thức'), findsOneWidget);
+    });
+
+    testWidgets('/profile/body và /profile/password che thanh tab', (t) async {
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          initialLocation: '/profile/body');
+      await t.pumpAndSettle();
+      expect(find.text('Sửa thể trạng'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      r.go('/profile/password');
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Đổi mật khẩu'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
   });
 }

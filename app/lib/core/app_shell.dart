@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:elytra/core/theme.dart';
+import 'package:elytra/features/admin/admin_gate.dart';
 
 /// Khung 4 tab; Back ở tab khác Trang chủ thì về Trang chủ, ở Trang chủ thì thoát app
 class AppShell extends StatelessWidget {
@@ -50,11 +51,18 @@ class AppShell extends StatelessWidget {
                       color: AppColors.textMuted,
                     ),
             ),
-            onDestinationSelected: (i) => navigationShell.goBranch(
-              i,
-              // Bấm lại tab đang mở thì về màn gốc của tab
-              initialLocation: i == navigationShell.currentIndex,
-            ),
+            onDestinationSelected: (i) {
+              // Chọn tab Cá nhân: đếm lại số món chờ duyệt cho badge Quản trị
+              if (i == 3) {
+                context.getInheritedWidgetOfExactType<AdminScope>()?.notifier
+                    ?.refreshPendingCount();
+              }
+              navigationShell.goBranch(
+                i,
+                // Bấm lại tab đang mở thì về màn gốc của tab
+                initialLocation: i == navigationShell.currentIndex,
+              );
+            },
             destinations: [
               _tab(Icons.home_outlined, 'Trang chủ'),
               _tab(Icons.menu_book_outlined, 'Nhật ký'),

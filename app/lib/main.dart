@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:elytra/core/auth_stream.dart';
 import 'package:elytra/core/router.dart';
 import 'package:elytra/core/theme.dart';
+import 'package:elytra/features/admin/admin_gate.dart';
+import 'package:elytra/features/community/community_repository.dart';
+import 'package:elytra/features/community/my_recipes_store.dart';
 import 'package:elytra/features/favorites/favorites_repository.dart';
 import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/favorites/favorites_store.dart';
@@ -34,19 +38,27 @@ class _ElytraAppState extends State<ElytraApp> {
   // Bộ nhớ đệm món ăn dùng chung cả app; tự xóa khi đăng xuất/đổi tài khoản
   late final RecipeCatalog _catalog = RecipeCatalog(
     repo: recipeRepo,
-    userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    userIdChanges: authUserIds,
   );
 
   // Nhật ký bữa ăn dùng chung cả app; tự xoá khi đăng xuất/đổi tài khoản
   late final DiaryStore _diary = DiaryStore(
     repo: mealLogRepo,
-    userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    userIdChanges: authUserIds,
   );
 
   // Món yêu thích dùng chung cả app; tự xoá khi đăng xuất/đổi tài khoản
   late final FavoritesStore _favorites = FavoritesStore(
     repo: favoritesRepo,
-    userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    userIdChanges: authUserIds,
+  );
+
+  // Món của tôi (đóng góp lên Cộng đồng); tự xoá khi đăng xuất/đổi tài khoản
+  late final MyRecipesStore _myRecipes = MyRecipesStore(
+    repo: communityRepo,
+    userIdChanges: authUserIds,
+    // Gửi / gửi lại / xoá món của mình thì đếm lại hàng chờ (badge admin)
+    onSubmissionsChanged: adminGate.refreshPendingCount,
   );
 
   // Quay lại app thì kiểm tra đã sang ngày mới chưa
@@ -63,6 +75,7 @@ class _ElytraAppState extends State<ElytraApp> {
     _lifecycle.dispose();
     _diary.dispose();
     _favorites.dispose();
+    _myRecipes.dispose();
     _catalog.dispose();
     super.dispose();
   }
@@ -74,11 +87,17 @@ class _ElytraAppState extends State<ElytraApp> {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       routerConfig: router,
-      builder: (context, child) => FavoritesScope(
-        store: _favorites,
-        child: DiaryScope(
-          store: _diary,
-          child: RecipeScope(catalog: _catalog, child: child!),
+      builder: (context, child) => AdminScope(
+        gate: adminGate,
+        child: MyRecipesScope(
+          store: _myRecipes,
+          child: FavoritesScope(
+            store: _favorites,
+            child: DiaryScope(
+              store: _diary,
+              child: RecipeScope(catalog: _catalog, child: child!),
+            ),
+          ),
         ),
       ),
     );

@@ -54,7 +54,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       await authRepo.sendResetEmail(_email.text);
       if (mounted) setState(() => _sent = true);
     } catch (e) {
-      if (mounted) setState(() => _error = authErrorMessage(e));
+      if (mounted) setState(() => _error = authErrorMessage(e, action: AuthAction.sendResetEmail));
     } finally {
       if (mounted) setState(() => _sending = false);
     }

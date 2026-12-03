@@ -36,8 +36,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     super.dispose();
   }
 
-  bool get _canSave =>
-      _password.text.length >= 8 && _confirm.text == _password.text;
+  bool get _canSave => canSubmitNewPassword(_password.text, _confirm.text);
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || !_canSave) return;
@@ -53,7 +52,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           .showSnackBar(const SnackBar(content: Text('Đã đổi mật khẩu.')));
       context.go('/gate');
     } catch (e) {
-      if (mounted) setState(() => _error = authErrorMessage(e));
+      if (mounted) setState(() => _error = authErrorMessage(e, action: AuthAction.updatePassword));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -105,17 +104,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         hint: 'Nhập mật khẩu mới',
                         helper: 'Tối thiểu 8 ký tự',
                         textInputAction: TextInputAction.next,
-                        validator: (v) => (v ?? '').length >= 8
-                            ? null
-                            : 'Mật khẩu cần tối thiểu 8 ký tự',
+                        validator: newPasswordError,
                       ),
                       const SizedBox(height: 16),
                       const FieldLabel('Nhập lại mật khẩu mới'),
                       PasswordField(
                         controller: _confirm,
                         hint: 'Nhập lại mật khẩu mới',
-                        validator: (v) =>
-                            v == _password.text ? null : 'Mật khẩu nhập lại không khớp',
+                        validator: (v) => confirmPasswordError(v, _password.text),
                         onSubmitted: _save,
                       ),
                     ],

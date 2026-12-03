@@ -41,10 +41,13 @@ class RecipeImage extends StatelessWidget {
 
 /// Thẻ món trong danh sách tìm kiếm, tim yêu thích ở góc phải trên ảnh
 class RecipeCard extends StatelessWidget {
-  const RecipeCard({super.key, required this.recipe, required this.onTap});
+  const RecipeCard({super.key, required this.recipe, required this.onTap, this.footer});
 
   final Recipe recipe;
   final VoidCallback onTap;
+
+  /// Dòng thêm dưới cùng, ngăn bằng đường kẻ (vd. tác giả ở thẻ Cộng đồng)
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +214,10 @@ class RecipeCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (footer != null) ...[
+              const Divider(height: 1, thickness: 1, color: AppColors.outline),
+              footer!,
+            ],
           ],
         ),
       ),

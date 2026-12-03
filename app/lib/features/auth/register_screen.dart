@@ -52,8 +52,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   bool get _canSubmit =>
       emailRegExp.hasMatch(_email.text.trim()) &&
-      _password.text.length >= 8 &&
-      _confirm.text == _password.text &&
+      canSubmitNewPassword(_password.text, _confirm.text) &&
       _agreed;
 
   Future<void> _submit() async {
@@ -68,7 +67,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       // Không cần xác nhận: Supabase đã tạo phiên → router tự chuyển sang /gate
       if (needsConfirm && mounted) setState(() => _needsConfirm = true);
     } catch (e) {
-      if (mounted) setState(() => _error = authErrorMessage(e));
+      if (mounted) setState(() => _error = authErrorMessage(e, action: AuthAction.signUp));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -137,19 +136,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     PasswordField(
                       controller: _password,
                       hint: 'Nhập mật khẩu',
-                      helper: 'Tối thiểu 8 ký tự',
+                      helper: 'Tối thiểu $minPasswordLength ký tự',
                       textInputAction: TextInputAction.next,
-                      validator: (v) => (v ?? '').length >= 8
-                          ? null
-                          : 'Mật khẩu cần tối thiểu 8 ký tự',
+                      validator: newPasswordError,
                     ),
                     const SizedBox(height: 16),
                     const FieldLabel('Nhập lại mật khẩu'),
                     PasswordField(
                       controller: _confirm,
                       hint: 'Nhập lại mật khẩu',
-                      validator: (v) =>
-                          v == _password.text ? null : 'Mật khẩu nhập lại không khớp',
+                      validator: (v) => confirmPasswordError(v, _password.text),
                       onSubmitted: _submit,
                     ),
                     const SizedBox(height: 16),

@@ -78,7 +78,7 @@ void main() {
     final pho = t.getTopLeft(find.text('Phở bò tái')).dy;
     final ca = t.getTopLeft(find.text('Cá basa kho tộ')).dy;
     expect(pho, lessThan(ca));
-    expect(find.byIcon(Icons.favorite), findsNWidgets(3)); // segmented + 2 thẻ
+    expect(find.byIcon(Icons.favorite), findsNWidgets(2)); // 2 thẻ (segment không có icon)
   });
 
   testWidgets('Tất cả: thẻ món có tim, đã thích thì tim hồng', (t) async {

@@ -36,7 +36,6 @@ class RecipeSearchController extends ChangeNotifier {
   final List<String> _recent = [];
   RecipeFilters filters = const RecipeFilters();
   RecipeSort sort = RecipeSort.bestMatch;
-  bool fridge = false; // Chỉ là trạng thái UI, không ảnh hưởng kết quả.
   bool excludeAllergens = true;
 
   void _onCatalog() => notifyListeners();
@@ -101,11 +100,6 @@ class RecipeSearchController extends ChangeNotifier {
   bool get under30Min => filters.maxTotalMinutes == 30;
   void toggleUnder30Min() =>
       applyFilters(filters.copyWith(maxTotalMinutes: under30Min ? null : 30));
-
-  void toggleFridge() {
-    fridge = !fridge;
-    notifyListeners();
-  }
 
   void toggleExcludeAllergens() {
     excludeAllergens = !excludeAllergens;
