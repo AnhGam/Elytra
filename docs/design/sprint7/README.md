@@ -9,7 +9,7 @@
 - **Cộng đồng** nằm trong tab Món ăn: segmented "Tất cả | Cộng đồng | Yêu thích" + banner **Đóng góp** (theo prototype). Không thêm tab thứ 5.
 - **Lối vào Admin**: dòng "Quản trị" trong tab Cá nhân, chỉ hiện khi `is_admin()` = true.
 - **Form đóng góp**: stepper 3 bước (Thông tin → Nguyên liệu → Cách làm), thanh bước bấm được để nhảy tới bước.
-- Ẩn dòng "Tủ lạnh · Sắp có" ở tab Cá nhân.
+- Ẩn tính năng "tủ lạnh" ở tab Món ăn (chưa có back-end): dòng "Ưu tiên món dùng nguyên liệu bạn đang có · Sắp có" trong sheet Lọc và chip nhanh "Từ tủ lạnh".
 - Tên tác giả chỉ có ở danh sách cộng đồng (`list_community_recipes`); món mở từ tìm kiếm chỉ có chip "Cộng đồng". Không đổi back-end.
 - Từ chối món: 5 chip lý do nhanh + ô ghi chú.
 - Onboarding giữ nguyên 4 trường mục tiêu; sẽ báo BE thêm cột sau.
@@ -96,6 +96,7 @@ Mọi ảnh món trong Figma dùng chung **1 ảnh minh hoạ** (lấy từ Spri
 - **Khung** 390 × 827; khung "toàn trang" cao hơn để thấy hết nội dung cuộn.
 - **Hàng chip** (lý do từ chối, bộ lọc) cuộn ngang; chip bị cắt ở mép phải là cố ý.
 - **Số liệu dinh dưỡng** của món đóng góp là tạm tính ở app; số chính thức do DB tính khi admin duyệt.
+- **Giới tính ở Sửa thể trạng** (`ca-nhan-03`): ảnh vẽ 3 lựa chọn Nam / Nữ / Khác, nhưng app chỉ làm **Nam / Nữ** cho khớp onboarding và công thức BMR (DB tính mọi giá trị khác `female` theo công thức nam). Hồ sơ cũ có `other` thì không chọn sẵn, bắt chọn lại trước khi lưu.
 - **Lỗi back-end** có màn riêng: `VALIDATION_ERROR` (lỗi theo trường), `RATE_LIMITED` (hết lượt gửi), `RECIPE_CHANGED` (bản đã đổi khi duyệt).
 
 ## Ảnh màn hình
