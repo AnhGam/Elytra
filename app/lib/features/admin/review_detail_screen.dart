@@ -469,7 +469,10 @@ class _Body extends StatelessWidget {
       key: const Key('review-detail'),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        SizedBox(height: 200, child: RecipeImage(url: d.imageUrl, iconSize: 40)),
+        if ((d.imageUrl ?? '').isEmpty)
+          const _NoImage()
+        else
+          SizedBox(height: 200, child: RecipeImage(url: d.imageUrl, iconSize: 40)),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
           child: Column(
@@ -536,6 +539,39 @@ class _Body extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Món không có ảnh: ô placeholder bo góc trong lề trang (như ảnh ở thẻ hàng chờ),
+/// thay cho dải 200 px tràn viền trông như chỗ trống.
+class _NoImage extends StatelessWidget {
+  const _NoImage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      key: const Key('no-image'),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      child: Container(
+        height: 120,
+        decoration: BoxDecoration(
+          color: AppColors.surfaceVariant,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.outline),
+        ),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.restaurant_menu, size: 32, color: AppColors.textSubtle),
+            SizedBox(height: 8),
+            Text(
+              'Món chưa có ảnh',
+              style: TextStyle(fontSize: 14, color: AppColors.textMuted),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

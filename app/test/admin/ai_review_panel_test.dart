@@ -59,6 +59,43 @@ void main() {
       expect(find.text('Chấm lại'), findsOneWidget);
     });
 
+    testWidgets('A2c ở 360: nhãn mức calo 1 dòng mọi nấc, thanh co lại, không tràn', (t) async {
+      t.view.physicalSize = const Size(360, 1200);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      for (var level = 0; level < 5; level++) {
+        final ai = AiReview.fromJson({
+          'reviewed_at': '2026-12-03T03:42:00Z',
+          'is_dish': 0.9,
+          'kcal_plausibility': {'level': level},
+          'warnings': <String>[],
+        })!;
+        await t.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: AiReviewPanel(
+                state: AiPanelState.done,
+                review: ai,
+                submittedCategory: 'mon_man',
+                onRequest: () {},
+                taggedAllergenIds: const {},
+                allergenNames: const {},
+                now: DateTime.utc(2026, 12, 3, 15),
+              ),
+            ),
+          ),
+        ));
+        final label = find.byKey(const Key('kcal-level-label'));
+        expect(t.widget<Text>(label).maxLines, 1);
+        // Một dòng: cao không quá 1 dòng chữ 15
+        expect(t.getSize(label).height, lessThan(15 * 2));
+        // Nấc 16 + khoảng cách 4
+        expect(t.getSize(find.byKey(const Key('kcal-level-on'))).width, lessThanOrEqualTo(20));
+        expect(t.takeException(), isNull);
+      }
+    });
+
     testWidgets('A2b danh mục khớp: không gợi ý danh mục khác; thiếu khoá thì bỏ dòng', (t) async {
       await panel(t, AiPanelState.done,
           review: AiReview.fromJson({

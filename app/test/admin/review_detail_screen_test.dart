@@ -4,6 +4,7 @@ import 'package:elytra/features/community/community_errors.dart';
 import 'package:elytra/features/community/community_models.dart';
 import 'package:elytra/features/community/my_recipes_store.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
+import 'package:elytra/features/recipes/widgets/recipe_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -264,5 +265,20 @@ void main() {
     expect(find.text('Duyệt món'), findsOneWidget);
     expect(
         t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Duyệt')).onPressed, isNotNull);
+  });
+
+  testWidgets('R-img không có ảnh: ô "Món chưa có ảnh"', (t) async {
+    await pump(t);
+    await openP1(t);
+    expect(find.byKey(const Key('no-image')), findsOneWidget);
+    expect(find.text('Món chưa có ảnh'), findsOneWidget);
+  });
+
+  testWidgets('R-img2 có ảnh: ảnh tràn viền, không có ô placeholder', (t) async {
+    admin.details['p1'] = ReviewDetail.fromRow({...reviewDetailRow, 'image_url': 'https://x/1.jpg'});
+    await pump(t);
+    await openP1(t);
+    expect(find.byKey(const Key('no-image')), findsNothing);
+    expect(find.byType(RecipeImage), findsOneWidget);
   });
 }

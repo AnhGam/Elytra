@@ -247,23 +247,27 @@ class AiReviewPanel extends StatelessWidget {
     color: AppColors.textPrimary,
   );
 
+  /// Nhãn trái rộng đúng theo chữ (tối đa 45% dòng, quá thì xuống dòng); giá trị
+  /// chiếm phần còn lại, canh phải.
   Widget _row(String label, Widget value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Flexible(
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
+    child: LayoutBuilder(
+      builder: (context, c) => Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: c.maxWidth * 0.45),
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          flex: 2,
-          child: Align(alignment: Alignment.centerRight, child: value),
-        ),
-      ],
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(alignment: Alignment.centerRight, child: value),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -275,36 +279,45 @@ class _KcalLevel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < 5; i++)
-          Flexible(
-            child: Container(
-              key: i == level ? const Key('kcal-level-on') : null,
-              width: 22,
-              height: 6,
-              margin: const EdgeInsets.only(right: 4),
-              decoration: BoxDecoration(
-                color: i == level
-                    ? AppColors.onFatContainer
-                    : AppColors.fatOutline,
-                borderRadius: BorderRadius.circular(3),
+    // Nhãn luôn 1 dòng; thanh co lại theo chỗ còn lại (mỗi nấc tối đa 16)
+    return LayoutBuilder(
+      builder: (context, c) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < 5; i++)
+            Flexible(
+              child: Container(
+                key: i == level ? const Key('kcal-level-on') : null,
+                width: 16,
+                height: 6,
+                margin: EdgeInsets.only(right: i < 4 ? 4 : 0),
+                decoration: BoxDecoration(
+                  color: i == level ? AppColors.onFatContainer : AppColors.fatOutline,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            // Chừa cho thanh tối thiểu 8 px mỗi nấc (4 px thanh + 4 px khoảng cách)
+            constraints: BoxConstraints(
+              maxWidth: (c.maxWidth - 8 - 5 * 8).clamp(0, double.infinity),
+            ),
+            child: Text(
+              kKcalLevelLabels[level],
+              key: const Key('kcal-level-label'),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            kKcalLevelLabels[level],
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
