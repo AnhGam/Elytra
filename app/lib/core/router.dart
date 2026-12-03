@@ -243,13 +243,18 @@ GoRouter buildRouter({
           GoRoute(
             path: 'ingredients/new',
             parentNavigatorKey: rootKey,
-            builder: (_, _) => const IngredientFormScreen(),
+            builder: (_, _) => IngredientFormScreen(repo: adminRepository),
           ),
           GoRoute(
             path: 'ingredients/:id',
             parentNavigatorKey: rootKey,
-            builder: (_, state) =>
-                IngredientFormScreen(id: state.pathParameters['id']),
+            builder: (_, state) => IngredientFormScreen(
+              id: state.pathParameters['id'],
+              initial: state.extra is AdminIngredient
+                  ? state.extra as AdminIngredient
+                  : null,
+              repo: adminRepository,
+            ),
           ),
         ],
       ),

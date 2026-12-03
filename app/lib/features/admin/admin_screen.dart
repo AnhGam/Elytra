@@ -8,6 +8,7 @@ import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/admin/admin_gate.dart';
 import 'package:elytra/features/admin/admin_models.dart';
 import 'package:elytra/features/admin/admin_repository.dart';
+import 'package:elytra/features/admin/ingredient_list.dart';
 import 'package:elytra/features/admin/review_queue.dart';
 import 'package:elytra/features/admin/widgets/review_queue_card.dart';
 import 'package:elytra/features/community/community_errors.dart';
@@ -32,6 +33,7 @@ class _AdminScreenState extends State<AdminScreen> {
   late final ReviewQueue _queue;
   final _scroll = ScrollController();
   int _segment = 0;
+  bool _ingredientsOpened = false;
 
   static const _loadMoreExtent = 300.0;
 
@@ -128,13 +130,26 @@ class _AdminScreenState extends State<AdminScreen> {
               child: _AdminSegments(
                 selected: _segment,
                 reviewLabel: count == null ? 'Duyệt món' : 'Duyệt món ($count)',
-                onSelect: (i) => setState(() => _segment = i),
+                onSelect: (i) => setState(() {
+                  _segment = i;
+                  if (i == 1) _ingredientsOpened = true;
+                }),
               ),
             ),
           ),
           Expanded(
-            // Nguyên liệu: làm ở Task 14
-            child: _segment == 0 ? _queueBody() : const SizedBox.shrink(),
+            // Giữ trạng thái cả hai segment khi chuyển qua lại
+            child: IndexedStack(
+              index: _segment,
+              children: [
+                _queueBody(),
+                // Chỉ tải nguyên liệu khi mở segment lần đầu
+                if (_ingredientsOpened)
+                  IngredientList(repo: widget.repo)
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
           ),
         ],
       ),
@@ -304,7 +319,7 @@ class _AdminSegments extends StatelessWidget {
       child: Row(
         children: [
           seg(0, Icons.hourglass_empty, reviewLabel),
-          seg(1, null, 'Nguyên liệu'),
+          seg(1, Icons.water_drop_outlined, 'Nguyên liệu'),
         ],
       ),
     );

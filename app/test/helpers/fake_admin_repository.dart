@@ -18,6 +18,10 @@ class FakeAdminRepository implements AdminRepository {
 
   final List<(String, bool, String, String?)> reviewCalls = [];
 
+  final List<IngredientForm> savedForms = [];
+  final List<(String, bool)> setActiveCalls = [];
+  final List<String> deleteCalls = [];
+
   /// Id món đã gọi `aiReview`, theo thứ tự.
   final List<String> aiCalls = [];
 
@@ -91,18 +95,32 @@ class FakeAdminRepository implements AdminRepository {
 
   @override
   Future<({String id, String code})> saveIngredient(IngredientForm f) async {
+    savedForms.add(f);
     _fail('saveIngredient');
     return (id: f.id ?? 'new', code: 'A00001');
   }
 
   @override
   Future<void> setActive(String id, bool active) async {
+    setActiveCalls.add((id, active));
     _fail('setActive');
+    ingredientRows = [
+      for (final i in ingredientRows) i.id == id ? i.copyWith(isActive: active) : i,
+    ];
   }
 
   @override
   Future<DeleteOutcome> deleteIngredient(String id) async {
+    deleteCalls.add(id);
     _fail('deleteIngredient');
+    // Như server: chưa dùng thì xoá dòng, đã dùng thì chỉ tắt
+    ingredientRows = [
+      for (final i in ingredientRows)
+        if (i.id != id)
+          i
+        else if (deleteOutcome == DeleteOutcome.deactivated)
+          i.copyWith(isActive: false),
+    ];
     return deleteOutcome;
   }
 }

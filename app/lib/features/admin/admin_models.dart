@@ -337,6 +337,25 @@ class AdminIngredient {
   final bool isActive;
   final Set<int> allergenIds;
 
+  AdminIngredient copyWith({bool? isActive}) => AdminIngredient(
+        id: id,
+        code: code,
+        nameVi: nameVi,
+        nameEn: nameEn,
+        categoryId: categoryId,
+        kcal: kcal,
+        proteinG: proteinG,
+        fatG: fatG,
+        carbsG: carbsG,
+        fiberG: fiberG,
+        sodiumMg: sodiumMg,
+        ediblePct: ediblePct,
+        densityGPerMl: densityGPerMl,
+        isFeatured: isFeatured,
+        isActive: isActive ?? this.isActive,
+        allergenIds: allergenIds,
+      );
+
   factory AdminIngredient.fromRow(Map row) => AdminIngredient(
         id: '${row['id']}',
         code: _str(row['code']) ?? '',
