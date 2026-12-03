@@ -55,7 +55,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = authErrorMessage(e);
+          _error = authErrorMessage(e, action: AuthAction.updatePassword);
         });
       }
       return;

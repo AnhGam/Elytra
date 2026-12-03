@@ -67,7 +67,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       // Không cần xác nhận: Supabase đã tạo phiên → router tự chuyển sang /gate
       if (needsConfirm && mounted) setState(() => _needsConfirm = true);
     } catch (e) {
-      if (mounted) setState(() => _error = authErrorMessage(e));
+      if (mounted) setState(() => _error = authErrorMessage(e, action: AuthAction.signUp));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

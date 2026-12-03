@@ -52,7 +52,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           .showSnackBar(const SnackBar(content: Text('Đã đổi mật khẩu.')));
       context.go('/gate');
     } catch (e) {
-      if (mounted) setState(() => _error = authErrorMessage(e));
+      if (mounted) setState(() => _error = authErrorMessage(e, action: AuthAction.updatePassword));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
