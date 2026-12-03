@@ -411,4 +411,11 @@ void main() {
     expect(find.text('Quản trị nội dung'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
   });
+
+  testWidgets('P-B5 mở đường không tồn tại sau khi đã có tab Cá nhân: không ném lỗi', (t) async {
+    final r = await pumpProfile(t);
+    r.go('/khong-co-trang-nay');
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
 }

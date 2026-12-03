@@ -78,8 +78,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _onRouteChanged() {
     final r = _router;
     if (r == null || !mounted) return;
-    // `push` không đổi uri, nên đọc màn trên cùng
-    final shown = r.routerDelegate.currentConfiguration.last.matchedLocation == '/profile';
+    // `push` không đổi uri, nên đọc màn trên cùng. Trang lỗi của go_router
+    // (đường không tồn tại) có cấu hình rỗng.
+    final c = r.routerDelegate.currentConfiguration;
+    final shown = c.isNotEmpty && c.last.matchedLocation == '/profile';
     if (shown && !_shown) {
       context.getInheritedWidgetOfExactType<AdminScope>()?.notifier?.refreshPendingCount();
     }
