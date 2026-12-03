@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
 import 'package:elytra/features/nutrition/nutrition_calculator.dart';
 import 'package:elytra/features/onboarding/body_info.dart';
 import 'package:elytra/features/profile/edit_body_screen.dart';
+import 'package:elytra/features/profile/profile_labels.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
@@ -222,6 +224,60 @@ void main() {
       findsOneWidget,
     );
     expect(saveButton(t).onPressed, isNotNull);
+  });
+
+  testWidgets('B8 3 chip Mục tiêu cùng 1 hàng ở bề ngang 390, canh trái', (
+    t,
+  ) async {
+    await pumpEditBody(t);
+    for (final selected in Goal.values) {
+      await t.tap(find.text(goalLabel(selected)));
+      await t.pump();
+      final ys = [
+        for (final g in Goal.values) t.getCenter(find.text(goalLabel(g))).dy,
+      ];
+      expect(ys.toSet(), hasLength(1), reason: 'đang chọn $selected');
+      expect(t.getTopLeft(find.byKey(const Key('goal-pills'))).dx, 24);
+    }
+  });
+
+  testWidgets('B9 Lưu: đổi 1 ô thì bật (nền primaryDark), trả về cũ thì khoá', (
+    t,
+  ) async {
+    await pumpEditBody(
+      t,
+      profile: const UserNutritionProfile(
+        fullName: 'Lan Anh',
+        targetKcal: 2000,
+        gender: Gender.female,
+        age: 22,
+        heightCm: 165,
+        weightKg: 65,
+        activity: ActivityLevel.moderate,
+        goal: Goal.maintain,
+      ),
+    );
+    expect(find.text('65'), findsOneWidget);
+    expect(saveButton(t).onPressed, isNull);
+
+    await t.enterText(find.byKey(const Key('weight')), '60');
+    await t.pump();
+    final on = saveButton(t);
+    expect(on.onPressed, isNotNull);
+    expect(on.style!.backgroundColor!.resolve({}), AppColors.primaryDark);
+    expect(on.style!.foregroundColor!.resolve({}), AppColors.surface);
+
+    await t.enterText(find.byKey(const Key('weight')), '65');
+    await t.pump();
+    expect(saveButton(t).onPressed, isNull);
+
+    // Ô khác cũng vậy
+    await t.enterText(find.byKey(const Key('age')), '23');
+    await t.pump();
+    expect(saveButton(t).onPressed, isNotNull);
+    await t.enterText(find.byKey(const Key('age')), '22');
+    await t.pump();
+    expect(saveButton(t).onPressed, isNull);
   });
 
   testWidgets('B7 nhập số thập phân bằng dấu phẩy', (t) async {

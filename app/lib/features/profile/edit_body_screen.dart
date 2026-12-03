@@ -244,16 +244,25 @@ class _EditBodyScreenState extends State<EditBodyScreen> {
           ),
           const SizedBox(height: 20),
           const _Label('Mục tiêu'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final g in Goal.values)
-                _GoalPill(
-                  label: goalLabel(g),
-                  selected: _goal == g,
-                  onTap: () => setState(() => _goal = g),
-                ),
-            ],
+          // 1 hàng, canh trái, cách 8 (ca-nhan-03). Màn hẹp / chữ lớn thì thu nhỏ
+          // cả hàng chứ không xuống dòng.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              key: const Key('goal-pills'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final g in Goal.values) ...[
+                  if (g != Goal.values.first) const SizedBox(width: 8),
+                  _GoalPill(
+                    label: goalLabel(g),
+                    selected: _goal == g,
+                    onTap: () => setState(() => _goal = g),
+                  ),
+                ],
+              ],
+            ),
           ),
           if (draft != null) ...[
             const SizedBox(height: 20),
@@ -481,9 +490,10 @@ class _GoalPill extends StatelessWidget {
         child: SizedBox(
           height: 48,
           child: Center(
+            widthFactor: 1,
             child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: ShapeDecoration(
                 color: selected ? AppColors.primaryContainer : AppColors.surface,
                 shape: StadiumBorder(
