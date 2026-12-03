@@ -74,4 +74,21 @@ void main() {
     expect(feed.items.length, 3);
     expect(feed.hasMore, isFalse);
   });
+
+  test('refresh lỗi khi loadMore đang chạy: cờ loadingMore được reset, loadMore chạy lại được', () async {
+    await feed.loadFirst();
+    final gate = repo.listGate = Completer<void>();
+    final more = feed.loadMore();
+    expect(feed.loadingMore, isTrue);
+    repo.listGate = null;
+    repo.failOnce['listCommunity'] = const NetworkFailure();
+    await feed.refresh();
+    expect(feed.items.length, 20);
+    gate.complete();
+    await more;
+    expect(feed.loadingMore, isFalse);
+    expect(feed.items.length, 20);
+    await feed.loadMore();
+    expect(feed.items.length, 25);
+  });
 }

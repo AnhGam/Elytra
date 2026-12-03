@@ -25,6 +25,7 @@ class FakeCommunityRepository implements CommunityRepository {
 
   final List<RecipeDraft> submitCalls = [];
   final List<String> deleteCalls = [];
+  final List<String> deleteImageCalls = [];
   int listCalls = 0;
   int myRecipesCalls = 0;
   int uploadCalls = 0;
@@ -104,5 +105,7 @@ class FakeCommunityRepository implements CommunityRepository {
   }
 
   @override
-  Future<void> deleteImage(String publicUrl) async {}
+  Future<void> deleteImage(String publicUrl) async {
+    deleteImageCalls.add(publicUrl);
+  }
 }

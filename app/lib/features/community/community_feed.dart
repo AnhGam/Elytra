@@ -43,6 +43,7 @@ class CommunityFeed extends ChangeNotifier {
 
   Future<void> _fetchFirst() async {
     final seq = ++_seq;
+    _loadingMore = false; // loadMore đang chạy sẽ bị bỏ kết quả, không còn ai reset cờ
     try {
       final p = await repo.listCommunity(page: 1, pageSize: pageSize);
       if (seq != _seq) return;
