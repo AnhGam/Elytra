@@ -1,6 +1,8 @@
 // Model bất biến cho công thức món ăn, đọc từ RPC search_recipes và bảng recipes.
 import 'dart:convert';
 
+import 'package:elytra/features/onboarding/body_info.dart';
+
 enum Difficulty {
   easy,
   medium,
@@ -249,6 +251,14 @@ class UserNutritionProfile {
     this.fatG,
     this.fiberG,
     this.fullName,
+    this.gender,
+    this.age,
+    this.heightCm,
+    this.weightKg,
+    this.activity,
+    this.goal,
+    this.bmi,
+    this.vegetarian = false,
   });
 
   final double? targetKcal;
@@ -260,6 +270,26 @@ class UserNutritionProfile {
   /// Họ tên trong hồ sơ (có thể null).
   final String? fullName;
 
+  /// Thể trạng đã lưu; `gender` null khi DB là 'other'.
+  final Gender? gender;
+  final int? age;
+  final double? heightCm;
+  final double? weightKg;
+  final ActivityLevel? activity;
+  final Goal? goal;
+  final double? bmi;
+
+  /// `dietary_preference == 'vegetarian'`.
+  final bool vegetarian;
+
+  /// Đủ 6 trường thể trạng (giới tính có thể null).
+  bool get hasBody =>
+      age != null &&
+      heightCm != null &&
+      weightKg != null &&
+      activity != null &&
+      goal != null;
+
   factory UserNutritionProfile.fromRow(Map<String, dynamic> row) =>
       UserNutritionProfile(
         targetKcal: _num(row['target_calories']),
@@ -268,5 +298,13 @@ class UserNutritionProfile {
         fatG: _num(row['target_fat_g']),
         fiberG: _num(row['target_fiber_g']),
         fullName: row['full_name'] is String ? row['full_name'] as String : null,
+        gender: Gender.fromApi(row['gender'] as String?),
+        age: _num(row['age'])?.toInt(),
+        heightCm: _num(row['height_cm']),
+        weightKg: _num(row['weight_kg']),
+        activity: ActivityLevel.fromApi(row['activity_level'] as String?),
+        goal: Goal.fromApi(row['goal'] as String?),
+        bmi: _num(row['bmi']),
+        vegetarian: row['dietary_preference'] == 'vegetarian',
       );
 }

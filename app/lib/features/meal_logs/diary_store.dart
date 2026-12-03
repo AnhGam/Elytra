@@ -232,6 +232,11 @@ class DiaryStore extends ChangeNotifier {
 
   Future<void> refreshHistory(String from, String to) => _loadHistory((from, to));
 
+  /// Tải lại mọi khoảng lịch sử đang có trong cache (vd. sau khi đổi mục tiêu calo).
+  Future<void> refreshCachedHistory() => Future.wait([
+        for (final k in _histories.keys.toList()) refreshHistory(k.$1, k.$2),
+      ]);
+
   // [force]: luôn gửi request mới (sau thao tác ghi), lượt cũ đang chạy bị bỏ kết quả.
   Future<void> _loadDay(String date, {bool force = false}) {
     final running = _dayFlights[date];
