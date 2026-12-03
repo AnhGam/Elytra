@@ -1,9 +1,34 @@
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/main.dart';
-import 'package:flutter/foundation.dart';
 
-/// Số món tối đa tải về một lần từ RPC `search_recipes`.
-const int kRecipeFetchLimit = 100;
+/// Gọi lần lượt từng trang cho tới khi đủ `total_count` (của dòng đầu trang 1),
+/// trang cuối ngắn hơn [pageSize], hoặc đủ [maxPages] trang. Lọc trùng theo `id`
+/// (món được duyệt giữa lúc tải làm lệch trang), giữ dòng gặp trước; điều kiện
+/// "đủ total_count" tính theo số dòng đã nhận, trước khi lọc trùng.
+Future<List<Map<String, dynamic>>> fetchAllPages(
+  Future<List<Map<String, dynamic>>> Function(int page) fetchPage, {
+  int pageSize = 100,
+  int maxPages = 10,
+}) async {
+  final out = <Map<String, dynamic>>[];
+  final seen = <Object?>{};
+  int? total;
+  var received = 0;
+  for (var page = 1; page <= maxPages; page++) {
+    final rows = await fetchPage(page);
+    if (page == 1 && rows.isNotEmpty) {
+      final t = rows.first['total_count'];
+      total = t is num ? t.toInt() : (t is String ? int.tryParse(t.trim()) : null);
+    }
+    received += rows.length;
+    for (final r in rows) {
+      if (seen.add(r['id'])) out.add(r);
+    }
+    if (rows.length < pageSize) break;
+    if (total != null && received >= total) break;
+  }
+  return out;
+}
 
 /// Nguồn dữ liệu cho các màn hình món ăn (có thể thay bằng bản giả khi test).
 abstract class RecipeRepository {
@@ -27,14 +52,12 @@ class SupabaseRecipeRepository implements RecipeRepository {
 
   @override
   Future<List<Recipe>> fetchAll() async {
-    final rows = await supabase
-        .rpc('search_recipes', params: {'p_limit': kRecipeFetchLimit}) as List;
-    if (rows.length >= kRecipeFetchLimit) {
-      debugPrint('search_recipes trả $kRecipeFetchLimit món, có thể thiếu món');
-    }
-    return [
-      for (final r in rows) Recipe.fromSearchRow(Map<String, dynamic>.from(r as Map)),
-    ];
+    final rows = await fetchAllPages((page) async {
+      final r = await supabase.rpc('search_recipes',
+          params: {'p_page': page, 'p_page_size': 100}) as List;
+      return [for (final x in r) Map<String, dynamic>.from(x as Map)];
+    });
+    return [for (final r in rows) Recipe.fromSearchRow(r)];
   }
 
   @override
