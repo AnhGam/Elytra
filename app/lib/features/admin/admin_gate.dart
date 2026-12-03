@@ -83,6 +83,8 @@ class AdminGate extends ChangeNotifier {
 
   /// DB trả FORBIDDEN: quyền đã mất.
   void markNotAdmin() {
+    // Bỏ kết quả của lần kiểm đang chạy dở, để nó không đặt lại admin
+    _generation++;
     _status = AdminStatus.notAdmin;
     _pendingCount = null;
     _notify();

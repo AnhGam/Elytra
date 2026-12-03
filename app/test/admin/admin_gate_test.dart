@@ -101,4 +101,16 @@ void main() {
     expect(g.pendingCount, isNull);
     g.dispose();
   });
+
+  test('G7 markNotAdmin khi refresh đang chờ: kết quả về sau không đặt lại admin',
+      () async {
+    final gate = Completer<bool>();
+    final g = AdminGate(check: () => gate.future);
+    final pending = g.refresh();
+    g.markNotAdmin();
+    gate.complete(true);
+    await pending;
+    expect(g.status, AdminStatus.notAdmin);
+    g.dispose();
+  });
 }
