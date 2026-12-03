@@ -324,6 +324,9 @@ class SubmitRecipeController extends ChangeNotifier {
         status: r.status,
         kcal: r.kcal,
       ));
+    } else {
+      // Món đã vào hàng chờ dù không upsert: vẫn báo để đếm lại hàng chờ duyệt
+      store.onSubmissionsChanged?.call();
     }
     unawaited(store.refresh());
     _notify();

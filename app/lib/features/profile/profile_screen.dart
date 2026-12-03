@@ -44,6 +44,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   ProfileRepository get _repo => widget.repo ?? profileRepo;
 
+  GoRouter? _router;
+  bool _shown = true;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +59,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final gate = AdminScope.maybeOf(context);
       if (gate != null && gate.isAdmin) gate.refresh();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = GoRouter.maybeOf(context);
+    if (!identical(r, _router)) {
+      _router?.routerDelegate.removeListener(_onRouteChanged);
+      _router = r;
+      r?.routerDelegate.addListener(_onRouteChanged);
+    }
+  }
+
+  /// Màn Cá nhân hiện lại (đổi tab sang, hoặc quay về từ màn đẩy lên trên):
+  /// đếm lại số món chờ duyệt cho badge Quản trị.
+  void _onRouteChanged() {
+    final r = _router;
+    if (r == null || !mounted) return;
+    // `push` không đổi uri, nên đọc màn trên cùng
+    final shown = r.routerDelegate.currentConfiguration.last.matchedLocation == '/profile';
+    if (shown && !_shown) {
+      context.getInheritedWidgetOfExactType<AdminScope>()?.notifier?.refreshPendingCount();
+    }
+    _shown = shown;
+  }
+
+  @override
+  void dispose() {
+    _router?.routerDelegate.removeListener(_onRouteChanged);
+    super.dispose();
   }
 
   Future<void> _onSignOut() async {

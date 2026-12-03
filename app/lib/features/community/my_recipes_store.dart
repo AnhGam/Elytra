@@ -10,7 +10,7 @@ enum MyRecipesStatus { idle, loading, ready, error }
 
 /// Nguồn dữ liệu duy nhất cho "Món của tôi"; xoá sạch khi đăng xuất / đổi user.
 class MyRecipesStore extends ChangeNotifier {
-  MyRecipesStore({required this.repo, Stream<String?>? userIdChanges}) {
+  MyRecipesStore({required this.repo, Stream<String?>? userIdChanges, this.onSubmissionsChanged}) {
     _sub = userIdChanges?.listen((id) {
       if (id == null || (_lastUserId != null && id != _lastUserId)) _clear();
       _lastUserId = id;
@@ -18,6 +18,10 @@ class MyRecipesStore extends ChangeNotifier {
   }
 
   final CommunityRepository repo;
+
+  /// Gọi sau khi gửi / gửi lại ([upsert]) hoặc xoá món thành công: hàng chờ
+  /// duyệt có thể đã đổi (app nối vào `AdminGate.refreshPendingCount`).
+  final VoidCallback? onSubmissionsChanged;
   StreamSubscription<String?>? _sub;
   String? _lastUserId;
   bool _disposed = false;
@@ -92,6 +96,7 @@ class MyRecipesStore extends ChangeNotifier {
       _items = [r, ..._items];
     }
     _notify();
+    onSubmissionsChanged?.call();
   }
 
   /// Thành công thì bỏ dòng. `RECIPE_LOCKED` thì tải lại rồi ném tiếp.
@@ -106,6 +111,7 @@ class MyRecipesStore extends ChangeNotifier {
     if (gen != _generation) return;
     _items = [for (final r in _items) if (r.id != id) r];
     _notify();
+    onSubmissionsChanged?.call();
   }
 
   void _clear() {

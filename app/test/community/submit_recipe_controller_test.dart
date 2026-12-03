@@ -321,6 +321,59 @@ void main() {
     expect(repo.deleteImageCalls, isEmpty);
   });
 
+  group('báo hàng chờ đổi (badge admin)', () {
+    late int changed;
+    late MyRecipesStore s2;
+    late SubmitRecipeController c2;
+    setUp(() {
+      changed = 0;
+      s2 = MyRecipesStore(repo: repo, onSubmissionsChanged: () => changed++);
+      c2 = SubmitRecipeController(repo: repo, store: s2, retryDelay: Duration.zero);
+    });
+    tearDown(() {
+      c2.dispose();
+      s2.dispose();
+    });
+
+    test('S11b gửi món mới thành công → báo 1 lần', () async {
+      c2.update((_) => validDraft());
+      repo.submitResult = SubmitResult.fromJson(submitResultJson);
+      await c2.submit();
+      expect(c2.phase, SubmitPhase.done);
+      expect(changed, 1);
+    });
+
+    test('S11c gửi lại món đang sửa → báo', () async {
+      repo.drafts['x'] = validDraft(id: 'x');
+      final edit = SubmitRecipeController(repo: repo, store: s2, editId: 'x');
+      addTearDown(edit.dispose);
+      await edit.load();
+      repo.submitResult = SubmitResult.fromJson(submitResultJson);
+      await edit.submit();
+      expect(edit.phase, SubmitPhase.done);
+      expect(changed, 1);
+    });
+
+    test('S11d lỗi mạng nhưng món đã tạo (recovered) → vẫn báo; lỗi thật → không', () async {
+      repo.mine = const [];
+      c2.update((_) => validDraft());
+      repo.failOnce['submit'] = const SocketException('x');
+      repo.mineAfter = [
+        MyRecipe(id: 'new', title: 'Trứng chiên cà chua', status: RecipeStatus.pending),
+      ];
+      await c2.submit();
+      expect(c2.recovered, isTrue);
+      expect(changed, 1);
+
+      final c3 = SubmitRecipeController(repo: repo, store: s2, retryDelay: Duration.zero);
+      addTearDown(c3.dispose);
+      c3.update((_) => validDraft());
+      repo.failOnce['submit'] = const RateLimited();
+      await c3.submit();
+      expect(changed, 1);
+    });
+  });
+
   test('S12 nháp: thêm trùng nguyên liệu thì sửa dòng cũ; bước sắp xếp lại', () {
     c.addOrUpdateIngredient(di('a', 100, IngredientUnit.g));
     c.addOrUpdateIngredient(di('b', 50, IngredientUnit.ml));

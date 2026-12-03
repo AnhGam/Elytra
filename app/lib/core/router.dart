@@ -108,6 +108,7 @@ final adminGate = AdminGate(
       (await adminRepo.pending(page: 1, pageSize: 1)).totalCount,
   userIdChanges:
       supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+  refreshOnResume: true,
 );
 
 /// Đường dẫn thuộc khu Quản trị (`/admin`, `/admin/…`)
@@ -155,7 +156,7 @@ GoRouter buildRouter({
     initialLocation: initialLocation,
     // Bản debug in log điều hướng (theo dõi hiện tượng tự về Trang chủ trên máy ảo)
     debugLogDiagnostics: kDebugMode,
-    refreshListenable: Listenable.merge([auth, ?admin]),
+    refreshListenable: Listenable.merge([auth, ?admin?.statusListenable]),
     redirect: (context, state) {
       final loggedIn = auth.isLoggedIn;
       final loc = state.matchedLocation;

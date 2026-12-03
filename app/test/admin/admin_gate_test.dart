@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:elytra/features/admin/admin_gate.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -112,5 +113,101 @@ void main() {
     await pending;
     expect(g.status, AdminStatus.notAdmin);
     g.dispose();
+  });
+
+  group('refreshPendingCount', () {
+    test('G7 admin: đếm lại và báo; user thường: không gọi', () async {
+      var n = 3;
+      var calls = 0;
+      final g = AdminGate(
+          check: () async => true,
+          countPending: () async {
+            calls++;
+            return n;
+          });
+      addTearDown(g.dispose);
+      await g.refresh();
+      expect(g.pendingCount, 3);
+      n = 5;
+      var notified = 0;
+      g.addListener(() => notified++);
+      await g.refreshPendingCount();
+      expect(g.pendingCount, 5);
+      expect(notified, 1);
+
+      g.markNotAdmin();
+      final before = calls;
+      await g.refreshPendingCount();
+      expect(calls, before);
+      expect(g.pendingCount, isNull);
+    });
+
+    test('G8 lỗi thì giữ số cũ', () async {
+      var fail = false;
+      final g = AdminGate(
+          check: () async => true,
+          countPending: () async => fail ? throw const SocketException('x') : 4);
+      addTearDown(g.dispose);
+      await g.refresh();
+      fail = true;
+      await g.refreshPendingCount();
+      expect(g.pendingCount, 4);
+      expect(g.isAdmin, isTrue);
+    });
+
+    test('G9 gọi trùng lúc đang đếm: chỉ 1 request', () async {
+      var calls = 0;
+      final g = AdminGate(
+          check: () async => true,
+          countPending: () async {
+            calls++;
+            return 2;
+          });
+      addTearDown(g.dispose);
+      await g.refresh();
+      calls = 0;
+      await Future.wait([g.refreshPendingCount(), g.refreshPendingCount()]);
+      expect(calls, 1);
+    });
+
+    test('G10 đổi tài khoản trong lúc đếm: kết quả muộn bị bỏ', () async {
+      final hold = Completer<int>();
+      var first = true;
+      final g = AdminGate(
+          check: () async => true,
+          countPending: () {
+            if (first) return Future.value(1);
+            return hold.future;
+          },
+          userIdChanges: users.stream);
+      addTearDown(g.dispose);
+      users.add('u1');
+      await pumpEventQueue();
+      first = false;
+      final f = g.refreshPendingCount();
+      users.add('u2');
+      await pumpEventQueue();
+      hold.complete(9);
+      await f;
+      expect(g.pendingCount, isNot(9));
+    });
+  });
+
+  testWidgets('G11 app quay lại từ nền (refreshOnResume) → đếm lại', (t) async {
+    var n = 1;
+    final g = AdminGate(
+        check: () async => true, countPending: () async => n, refreshOnResume: true);
+    addTearDown(g.dispose);
+    await t.runAsync(g.refresh);
+    expect(g.pendingCount, 1);
+    n = 6;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(g.pendingCount, 6);
   });
 }

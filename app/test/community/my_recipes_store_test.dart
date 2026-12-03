@@ -53,6 +53,20 @@ void main() {
     expect(store.items.length, 3);
   });
 
+  test('S2b báo hàng chờ đổi: upsert và xoá thành công; xoá lỗi thì không', () async {
+    var changed = 0;
+    final s = MyRecipesStore(repo: repo, onSubmissionsChanged: () => changed++);
+    addTearDown(s.dispose);
+    await s.ensureLoaded();
+    s.upsert(mr('n', RecipeStatus.pending));
+    expect(changed, 1);
+    await s.delete('p');
+    expect(changed, 2);
+    repo.failOnce['deleteMine'] = const RecipeLocked();
+    await expectLater(s.delete('ok'), throwsA(isA<RecipeLocked>()));
+    expect(changed, 2);
+  });
+
   test('S3 đổi user xoá sạch, kết quả muộn của user cũ bị bỏ', () async {
     final c = StreamController<String?>();
     final s = MyRecipesStore(repo: repo, userIdChanges: c.stream);

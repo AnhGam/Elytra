@@ -10,7 +10,12 @@ class AdminGate extends ChangeNotifier {
     required this.check,
     this.countPending,
     Stream<String?>? userIdChanges,
+    bool refreshOnResume = false,
   }) {
+    // App quay lại từ nền: đếm lại số món chờ duyệt (badge ở Cá nhân)
+    if (refreshOnResume) {
+      _lifecycle = AppLifecycleListener(onResume: refreshPendingCount);
+    }
     _sub = userIdChanges?.listen((id) {
       if (id == _lastUserId) return;
       _lastUserId = id;
@@ -31,15 +36,25 @@ class AdminGate extends ChangeNotifier {
   final Future<bool> Function() check;
   final Future<int> Function()? countPending;
   StreamSubscription<String?>? _sub;
+  AppLifecycleListener? _lifecycle;
+  Future<void>? _countFlight;
   String? _lastUserId;
   int _generation = 0;
   bool _disposed = false;
 
-  AdminStatus _status = AdminStatus.unknown;
+  final ValueNotifier<AdminStatus> _statusNotifier = ValueNotifier(AdminStatus.unknown);
   bool _failed = false;
   int? _pendingCount;
 
+  AdminStatus get _status => _statusNotifier.value;
+  set _status(AdminStatus v) => _statusNotifier.value = v;
+
   AdminStatus get status => _status;
+
+  /// Chỉ báo khi [status] đổi (không báo khi [pendingCount] / [failed] đổi).
+  /// Router nghe cái này: mỗi lần router được báo, go_router chạy lại redirect và
+  /// có thể dựng lại màn vừa `push` / vừa `pop`.
+  Listenable get statusListenable => _statusNotifier;
   bool get isAdmin => _status == AdminStatus.admin;
 
   /// Lần kiểm gần nhất lỗi (trạng thái vẫn là [AdminStatus.unknown]).
@@ -88,6 +103,31 @@ class AdminGate extends ChangeNotifier {
     _notify();
   }
 
+  /// Chỉ đếm lại số món chờ duyệt (không kiểm lại quyền). Chỉ chạy khi đang là
+  /// admin; lỗi thì giữ số cũ; gọi trùng lúc đang đếm thì dùng chung lần đang chạy.
+  Future<void> refreshPendingCount() {
+    final count = countPending;
+    if (!isAdmin || count == null) return Future.value();
+    final running = _countFlight;
+    if (running != null) return running;
+    final gen = _generation;
+    late final Future<void> f;
+    f = () async {
+      try {
+        final n = await count();
+        if (gen != _generation) return;
+        setPendingCount(n);
+      } catch (_) {
+        // Giữ số cũ
+      }
+    }()
+        .whenComplete(() {
+      if (identical(_countFlight, f)) _countFlight = null;
+    });
+    _countFlight = f;
+    return f;
+  }
+
   /// DB trả FORBIDDEN: quyền đã mất.
   void markNotAdmin() {
     // Bỏ kết quả của lần kiểm đang chạy dở, để nó không đặt lại admin
@@ -105,6 +145,8 @@ class AdminGate extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _sub?.cancel();
+    _lifecycle?.dispose();
+    _statusNotifier.dispose();
     super.dispose();
   }
 }

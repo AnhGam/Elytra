@@ -56,6 +56,8 @@ class _ElytraAppState extends State<ElytraApp> {
   late final MyRecipesStore _myRecipes = MyRecipesStore(
     repo: communityRepo,
     userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    // Gửi / gửi lại / xoá món của mình thì đếm lại hàng chờ (badge admin)
+    onSubmissionsChanged: adminGate.refreshPendingCount,
   );
 
   // Quay lại app thì kiểm tra đã sang ngày mới chưa

@@ -331,4 +331,62 @@ void main() {
     hold.complete();
     await t.pumpAndSettle();
   });
+
+  group('badge Quản trị tự cập nhật', () {
+    String top(GoRouter r) => r.routerDelegate.currentConfiguration.last.matchedLocation;
+
+    late int pending;
+    late int calls;
+    late AdminGate gate;
+
+    setUp(() async {
+      pending = 3;
+      calls = 0;
+      gate = AdminGate(
+          check: () async => true,
+          countPending: () async {
+            calls++;
+            return pending;
+          });
+      await gate.refresh();
+    });
+    tearDown(() => gate.dispose());
+
+    testWidgets('P-B1 chọn tab Cá nhân (từ tab khác, và bấm lại) → đếm lại', (t) async {
+      final r = await pumpProfile(t, admin: gate);
+      final tab = find.descendant(of: find.byType(NavigationBar), matching: find.text('Cá nhân'));
+      expect(find.text('3'), findsOneWidget);
+      r.go('/recipes');
+      await t.pumpAndSettle();
+      pending = 7;
+      calls = 0;
+      await t.tap(tab);
+      await t.pumpAndSettle();
+      expect(path(r), '/profile');
+      expect(calls, 1);
+      expect(find.text('7'), findsOneWidget);
+
+      pending = 8;
+      await t.tap(tab);
+      await t.pumpAndSettle();
+      expect(calls, 2);
+      expect(find.text('8'), findsOneWidget);
+    });
+
+    testWidgets('P-B2 quay về Cá nhân từ màn đẩy lên (Món của tôi) → đếm lại', (t) async {
+      final r = await pumpProfile(t, admin: gate);
+      await t.tap(find.text('Món của tôi'));
+      await t.pumpAndSettle();
+      expect(top(r), '/my-recipes');
+      pending = 4;
+      calls = 0;
+      await t.pageBack();
+      await t.pumpAndSettle();
+      // Badge đổi số không làm router dựng lại màn vừa đóng
+      expect(top(r), '/profile');
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(calls, 1);
+      expect(find.text('4'), findsOneWidget);
+    });
+  });
 }
