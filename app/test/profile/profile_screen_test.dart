@@ -1,76 +1,248 @@
-import 'package:elytra/features/meal_logs/diary_scope.dart';
+import 'dart:async';
+import 'dart:io';
+
+import 'package:elytra/features/admin/admin_gate.dart';
+import 'package:elytra/features/community/community_models.dart';
+import 'package:elytra/features/community/my_recipes_store.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
-import 'package:elytra/features/profile/profile_screen.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
+import '../helpers/fake_community_repository.dart';
 import '../helpers/fake_meal_log_repository.dart';
+import '../helpers/fake_profile_repository.dart';
 import '../helpers/fake_recipe_repository.dart';
 import '../helpers/meal_log_fixtures.dart';
+import '../helpers/profile_fixtures.dart';
+import '../helpers/test_app.dart';
+
+MyRecipe mine(String id, RecipeStatus s) => MyRecipe(id: id, title: 'Món $id', status: s);
 
 void main() {
-  late FakeMealLogRepository repo;
-  late DiaryStore store;
   late FakeRecipeRepository recipes;
+  late FakeProfileRepository profiles;
+  late FakeCommunityRepository community;
 
   setUp(() {
-    repo = FakeMealLogRepository();
-    store = DiaryStore(repo: repo, scheduleMidnight: false);
-    recipes = FakeRecipeRepository();
+    recipes = FakeRecipeRepository()
+      ..profile = lanAnh
+      ..allergens = const [
+        Allergen(id: 1, nameVi: 'Trứng'),
+        Allergen(id: 2, nameVi: 'Sữa'),
+        Allergen(id: 3, nameVi: 'Hải sản'),
+      ]
+      ..userAllergenIds = {1, 3};
+    profiles = FakeProfileRepository();
+    community = FakeCommunityRepository();
   });
-  tearDown(() => store.dispose());
 
-  Widget wrap(Widget child) => MaterialApp(
-        home: DiaryScope(
-          store: store,
-          child: RecipeScope(catalog: RecipeCatalog(repo: recipes), child: child),
-        ),
-      );
+  Future<GoRouter> pumpProfile(
+    WidgetTester t, {
+    AdminGate? admin,
+    DiaryStore? store,
+    Future<void> Function()? signOut,
+    bool settle = true,
+  }) async {
+    t.view.physicalSize = const Size(390, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final myRecipes = MyRecipesStore(repo: community);
+    addTearDown(myRecipes.dispose);
+    final r = await pumpTestApp(t,
+        auth: FakeAuth(isLoggedIn: true),
+        catalog: RecipeCatalog(repo: recipes),
+        admin: admin,
+        myRecipes: myRecipes,
+        store: store,
+        profileRepo: profiles,
+        signOut: signOut,
+        initialLocation: '/profile');
+    if (settle) await t.pumpAndSettle();
+    return r;
+  }
 
-  testWidgets('Đăng xuất gửi DELETE treo trước signOut', (t) async {
+  String path(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
+
+  Future<AdminGate> adminGate({int pending = 3}) async {
+    final g = AdminGate(check: () async => true, countPending: () async => pending);
+    addTearDown(g.dispose);
+    await g.refresh();
+    return g;
+  }
+
+  testWidgets('P1 user thường: thẻ thể trạng, ăn uống, badge Món của tôi, không có Quản trị',
+      (t) async {
+    community.mine = [
+      mine('a', RecipeStatus.pending),
+      mine('b', RecipeStatus.rejected),
+      mine('c', RecipeStatus.approved),
+    ];
+    final gate = AdminGate(check: () async => false);
+    addTearDown(gate.dispose);
+    await gate.refresh();
+    await pumpProfile(t, admin: gate);
+
+    expect(find.text('LA'), findsOneWidget);
+    expect(find.text('Lan Anh'), findsOneWidget);
+    expect(find.text('lananh@example.com'), findsOneWidget);
+    expect(find.text('Quản trị viên'), findsNothing);
+    expect(find.text('20,3'), findsOneWidget);
+    expect(find.text('Bình thường'), findsOneWidget);
+    expect(find.text('Nữ · 22 tuổi · 160 cm · 52 kg'), findsOneWidget);
+    expect(find.text('Duy trì cân nặng · Vận động vừa (3–5 buổi/tuần)'), findsOneWidget);
+    expect(find.text('1.936 kcal'), findsOneWidget);
+    expect(find.text('P 83,2 g'), findsOneWidget);
+    expect(find.text('C 279,8 g'), findsOneWidget);
+    expect(find.text('F 53,8 g'), findsOneWidget);
+    expect(find.text('Trứng, Hải sản'), findsOneWidget);
+    expect(find.text('Ăn chay'), findsOneWidget);
+    expect(find.text('1 chờ duyệt · 1 bị từ chối'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('0 món'), findsOneWidget);
+    expect(find.text('Quản trị nội dung'), findsNothing);
+    expect(find.text('Đổi mật khẩu'), findsOneWidget);
+    expect(find.text('Đăng xuất'), findsOneWidget);
+    expect(find.textContaining('Elytra 1.0.0'), findsOneWidget);
+  });
+
+  testWidgets('P2 admin chưa có tên: "Thêm tên của bạn", chip Quản trị viên, badge hàng chờ',
+      (t) async {
+    recipes.profile = const UserNutritionProfile(targetKcal: 1936, fullName: 'lananh@example.com');
+    recipes.userAllergenIds = {};
+    await pumpProfile(t, admin: await adminGate());
+    expect(find.text('Thêm tên của bạn'), findsOneWidget);
+    expect(find.byIcon(Icons.person), findsOneWidget);
+    expect(find.text('Quản trị viên'), findsOneWidget);
+    expect(find.text('Quản trị nội dung'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('Chưa chọn'), findsOneWidget);
+    await t.tap(find.text('Quản trị nội dung'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Quản trị'), findsOneWidget);
+  });
+
+  testWidgets('P3 mất quyền admin (FORBIDDEN) thì dòng Quản trị biến mất', (t) async {
+    final gate = await adminGate();
+    await pumpProfile(t, admin: gate);
+    expect(find.text('Quản trị nội dung'), findsOneWidget);
+    gate.markNotAdmin();
+    await t.pumpAndSettle();
+    expect(find.text('Quản trị nội dung'), findsNothing);
+    expect(find.text('Quản trị viên'), findsNothing);
+  });
+
+  testWidgets('P4 sheet sửa tên: có @ thì báo lỗi, không gọi repo; hợp lệ thì lưu và làm mới',
+      (t) async {
+    await pumpProfile(t);
+    await t.tap(find.text('Lan Anh'));
+    await t.pumpAndSettle();
+    expect(find.text('Tên của bạn'), findsOneWidget);
+    expect(find.text('7 / 50'), findsOneWidget);
+    expect(find.text('Tên hiện trên món bạn đóng góp. Không dùng email.'), findsOneWidget);
+
+    await t.enterText(find.byKey(const Key('name')), 'lan@x');
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(find.text('Tên không được chứa @'), findsOneWidget);
+    expect(profiles.calls, isEmpty);
+
+    final before = recipes.fetchProfileCalls;
+    recipes.profile = const UserNutritionProfile(fullName: 'Lan Chi', targetKcal: 1936);
+    await t.enterText(find.byKey(const Key('name')), '  Lan Chi ');
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(profiles.calls, [('updateName', 'Lan Chi')]);
+    expect(recipes.fetchProfileCalls, before + 1);
+    expect(find.text('Tên của bạn'), findsNothing);
+    expect(find.text('Lan Chi'), findsOneWidget);
+  });
+
+  testWidgets('P5 sửa tên lỗi mạng: giữ sheet, báo lỗi', (t) async {
+    profiles.failOnce['updateName'] = const SocketException('x');
+    await pumpProfile(t);
+    await t.tap(find.text('Lan Anh'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('name')), 'Lan Chi');
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(find.text('Tên của bạn'), findsOneWidget);
+    expect(find.text('Chưa lưu được, thử lại'), findsOneWidget);
+  });
+
+  testWidgets('P6 đang tải: skeleton tĩnh', (t) async {
+    recipes.profileGate = Completer<void>();
+    await pumpProfile(t, settle: false);
+    await t.pump();
+    expect(find.byKey(const Key('profile-skeleton')), findsOneWidget);
+    expect(find.text('Thể trạng & mục tiêu'), findsNothing);
+    recipes.profileGate!.complete();
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('profile-skeleton')), findsNothing);
+    expect(find.text('Thể trạng & mục tiêu'), findsOneWidget);
+  });
+
+  testWidgets('P7 lỗi tải thể trạng: thẻ lỗi, mục khác vẫn hiện; Thử lại tải lại', (t) async {
+    recipes.failCatalogWith = const SocketException('x');
+    await pumpProfile(t);
+    expect(find.text('Không tải được thể trạng'), findsOneWidget);
+    expect(find.text('Kiểm tra kết nối rồi thử lại. Các mục khác vẫn dùng được.'),
+        findsOneWidget);
+    expect(find.text('lananh@example.com'), findsOneWidget);
+    // Chưa biết tên hiện tại thì không mời thêm tên
+    expect(find.text('Thêm tên của bạn'), findsNothing);
+    expect(find.text('Món của tôi'), findsOneWidget);
+    expect(find.text('Đăng xuất'), findsOneWidget);
+
+    recipes.failCatalogWith = null;
+    await t.tap(find.text('Thử lại'));
+    await t.pumpAndSettle();
+    expect(find.text('Không tải được thể trạng'), findsNothing);
+    expect(find.text('1.936 kcal'), findsOneWidget);
+  });
+
+  testWidgets('P8 Chỉnh sửa mở /profile/body; Món yêu thích mở segment Yêu thích', (t) async {
+    final r = await pumpProfile(t);
+    await t.tap(find.text('Chỉnh sửa'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Sửa thể trạng'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Món yêu thích'));
+    await t.pumpAndSettle();
+    expect(path(r), '/recipes');
+    expect(find.text('Tìm trong món yêu thích'), findsOneWidget);
+  });
+
+  testWidgets('P9 Đăng xuất gửi DELETE treo trước signOut', (t) async {
     final order = <String>[];
+    final repo = FakeMealLogRepository();
+    final store = DiaryStore(repo: repo, scheduleMidnight: false);
+    addTearDown(store.dispose);
     store.deleteDeferred(item(id: 'a'), date: store.today);
     repo.onDelete = (_) => order.add('delete');
-    await t.pumpWidget(wrap(ProfileScreen(
-      email: () => 'sv@uit.edu.vn',
-      signOut: () async => order.add('signOut'),
-    )));
+    await pumpProfile(t, store: store, signOut: () async => order.add('signOut'));
     await t.tap(find.text('Đăng xuất'));
     await t.pumpAndSettle();
     expect(order, ['delete', 'signOut']);
   });
 
-  testWidgets('có tên thì hiện tên, không hiện email', (t) async {
-    recipes.profile = const UserNutritionProfile(fullName: 'Nguyễn Văn An');
-    await t.pumpWidget(wrap(ProfileScreen(email: () => 'sv@uit.edu.vn', signOut: () async {})));
-    await t.pumpAndSettle();
-    expect(find.text('Nguyễn Văn An'), findsOneWidget);
-    expect(find.text('sv@uit.edu.vn'), findsNothing);
-  });
-
-  testWidgets('tên là email thì chỉ hiện email nhỏ', (t) async {
-    recipes.profile = const UserNutritionProfile(fullName: 'sv@uit.edu.vn');
-    await t.pumpWidget(wrap(ProfileScreen(email: () => 'sv@uit.edu.vn', signOut: () async {})));
-    await t.pumpAndSettle();
-    expect(find.text('sv@uit.edu.vn'), findsOneWidget);
-  });
-
-  testWidgets('đang đăng xuất thì nút bị khoá', (t) async {
+  testWidgets('P10 đang đăng xuất thì không bấm lại được', (t) async {
     var calls = 0;
-    final gate = Future<void>.delayed(const Duration(seconds: 1));
-    await t.pumpWidget(wrap(ProfileScreen(
-      email: () => null,
-      signOut: () async {
-        calls++;
-        await gate;
-      },
-    )));
+    final hold = Completer<void>();
+    await pumpProfile(t, signOut: () async {
+      calls++;
+      await hold.future;
+    });
     await t.tap(find.text('Đăng xuất'));
     await t.pump();
-    await t.tap(find.text('Đăng xuất'), warnIfMissed: false);
-    await t.pump(const Duration(seconds: 2));
+    await t.tap(find.text('Đăng xuất'));
+    await t.pump();
     expect(calls, 1);
+    hold.complete();
+    await t.pumpAndSettle();
   });
 }

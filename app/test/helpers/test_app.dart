@@ -7,6 +7,8 @@ import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
+import 'package:elytra/features/profile/profile_repository.dart';
+import 'package:elytra/features/profile/profile_screen.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,7 @@ import 'fake_chat_repository.dart';
 import 'fake_community_repository.dart';
 import 'fake_favorites_repository.dart';
 import 'fake_meal_log_repository.dart';
+import 'fake_profile_repository.dart';
 
 /// Trạng thái đăng nhập giả cho widget test.
 class FakeAuth extends ChangeNotifier implements AuthGate {
@@ -31,7 +34,8 @@ class FakeAuth extends ChangeNotifier implements AuthGate {
 
 /// Dựng app với router thật, catalog riêng và trang chủ giả (không gọi Supabase).
 /// [store] null thì dùng store mới trên [FakeMealLogRepository], không hẹn giờ 0h.
-/// [homeBuilder] null thì trang chủ là chữ 'HOME'; tab Cá nhân là chữ 'PROFILE'.
+/// [homeBuilder] null thì trang chủ là chữ 'HOME'. Tab Cá nhân là màn thật với
+/// [profileRepo] (mặc định bản giả), email [email] và đăng xuất giả.
 /// Màn `/chat` dùng repo và lịch sử giả (ngân sách bữa báo mất mạng);
 /// [chatHistory] để dựng sẵn phiên cũ.
 /// [admin] null thì router coi như không phải admin; [myRecipes] null thì dùng store trên repo giả.
@@ -44,6 +48,9 @@ Future<GoRouter> pumpTestApp(
   FakeChatHistory? chatHistory,
   AdminGate? admin,
   MyRecipesStore? myRecipes,
+  ProfileRepository? profileRepo,
+  String? email = 'lananh@example.com',
+  Future<void> Function()? signOut,
   String initialLocation = '/recipes',
   WidgetBuilder? homeBuilder,
 }) async {
@@ -59,7 +66,11 @@ Future<GoRouter> pumpTestApp(
     admin: admin,
     initialLocation: initialLocation,
     homeBuilder: homeBuilder ?? (_) => const Text('HOME'),
-    profileBuilder: (_) => const Text('PROFILE'),
+    profileBuilder: (_) => ProfileScreen(
+      repo: profileRepo ?? FakeProfileRepository(),
+      email: () => email,
+      signOut: signOut ?? () async {},
+    ),
     chatBuilder: (_, meal) => ChatScreen(
       meal: meal,
       repo: FakeChatRepository()..budgetError = const ChatOffline(),
