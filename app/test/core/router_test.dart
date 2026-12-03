@@ -176,6 +176,28 @@ void main() {
       expect(path(r), '/profile');
     });
 
+    testWidgets('FORBIDDEN giữa chừng ở màn admin mở bằng push → về /profile', (t) async {
+      final gate = AdminGate(check: () async => true);
+      addTearDown(gate.dispose);
+      await gate.refresh();
+      final r = await pumpTestApp(t,
+          auth: FakeAuth(isLoggedIn: true),
+          catalog: RecipeCatalog(repo: FakeRecipeRepository()),
+          admin: gate,
+          initialLocation: '/profile');
+      await t.pumpAndSettle();
+      String top() => r.routerDelegate.currentConfiguration.last.matchedLocation;
+      unawaited(r.push('/admin'));
+      await t.pumpAndSettle();
+      unawaited(r.push('/admin/review/x'));
+      await t.pumpAndSettle();
+      expect(top(), '/admin/review/x');
+      gate.markNotAdmin();
+      await t.pumpAndSettle();
+      expect(top(), '/profile');
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
     testWidgets('admin mở được /admin/ingredients/new (không hiểu new là id)',
         (t) async {
       final gate = AdminGate(check: () async => true);

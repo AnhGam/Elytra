@@ -151,7 +151,7 @@ GoRouter buildRouter({
   Widget Function(BuildContext context, MealType meal)? chatBuilder,
 }) {
   final rootKey = GlobalKey<NavigatorState>();
-  return GoRouter(
+  final router = GoRouter(
     navigatorKey: rootKey,
     initialLocation: initialLocation,
     // Bản debug in log điều hướng (theo dõi hiện tượng tự về Trang chủ trên máy ảo)
@@ -330,6 +330,16 @@ GoRouter buildRouter({
       ),
     ],
   );
+  // Màn admin mở bằng `push` giữ uri ở màn dưới, nên redirect không thấy `/admin…`.
+  // Mất quyền (FORBIDDEN giữa chừng, đổi tài khoản) thì tự về Cá nhân.
+  if (admin != null) {
+    admin.statusListenable.addListener(() {
+      if (admin.status != AdminStatus.notAdmin) return;
+      final c = router.routerDelegate.currentConfiguration;
+      if (c.isNotEmpty && isAdminLocation(c.last.matchedLocation)) router.go('/profile');
+    });
+  }
+  return router;
 }
 
 final router = buildRouter(auth: authNotifier, admin: adminGate);
