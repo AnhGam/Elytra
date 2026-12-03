@@ -21,6 +21,7 @@ import 'package:elytra/features/auth/register_screen.dart';
 import 'package:elytra/features/auth/reset_password_screen.dart';
 import 'package:elytra/features/chat/chat_screen.dart';
 import 'package:elytra/features/community/community_models.dart';
+import 'package:elytra/features/community/community_repository.dart';
 import 'package:elytra/features/community/my_recipes_screen.dart';
 import 'package:elytra/features/community/submit_recipe_screen.dart';
 import 'package:elytra/features/diary/diary_screen.dart';
@@ -134,6 +135,7 @@ MealType parseChatMeal(Map<String, String> q, DateTime now) =>
 
 /// [homeBuilder], [chatBuilder], [profileBuilder]: widget test thay màn thật (không gọi Supabase).
 /// [profileRepo]: repo cho màn Đổi mật khẩu (null = [profileRepo] toàn cục).
+/// [communityRepo]: repo cho segment Cộng đồng (null = `communityRepo` toàn cục).
 /// [admin] null thì coi như không phải admin (chặn mọi đường `/admin…`).
 GoRouter buildRouter({
   required AuthGate auth,
@@ -142,6 +144,7 @@ GoRouter buildRouter({
   WidgetBuilder? homeBuilder,
   WidgetBuilder? profileBuilder,
   ProfileRepository? profileRepo,
+  CommunityRepository? communityRepo,
   Widget Function(BuildContext context, MealType meal)? chatBuilder,
 }) {
   final rootKey = GlobalKey<NavigatorState>();
@@ -270,6 +273,7 @@ GoRouter buildRouter({
               builder: (_, state) => RecipeSearchScreen(
                 requestedMode:
                     parseListMode(state.uri.queryParameters['view']),
+                communityRepo: communityRepo,
               ),
               routes: [
                 // Chi tiết món nằm trên root navigator để che thanh điều hướng
@@ -288,6 +292,8 @@ GoRouter buildRouter({
                       },
                       authorName:
                           extra is CommunityRecipe ? extra.authorName : null,
+                      contributedAt:
+                          extra is CommunityRecipe ? extra.submittedAt : null,
                     );
                   },
                 ),

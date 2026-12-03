@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:elytra/features/community/widgets/community_recipe_card.dart';
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/favorites/widgets/favorite_button.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
@@ -25,6 +26,7 @@ class RecipeDetailScreen extends StatefulWidget {
     required this.id,
     this.initial,
     this.authorName,
+    this.contributedAt,
   });
 
   final String id;
@@ -34,6 +36,9 @@ class RecipeDetailScreen extends StatefulWidget {
 
   /// Tên tác giả khi mở từ danh sách Cộng đồng (dòng "Đóng góp bởi …")
   final String? authorName;
+
+  /// `submitted_at` (UTC) của món cộng đồng, cho dòng "Đăng ngày dd/MM".
+  final DateTime? contributedAt;
 
   @override
   State<RecipeDetailScreen> createState() => _RecipeDetailScreenState();
@@ -159,7 +164,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       backgroundColor: AppColors.background,
       body: CustomScrollView(
         slivers: [
-          _HeroAppBar(id: widget.id, recipe: recipe, onBack: _back),
+          _HeroAppBar(
+            id: widget.id,
+            recipe: recipe,
+            // Chip "Cộng đồng": chi tiết có created_by, hoặc mở từ danh sách Cộng đồng
+            community: recipe?.createdBy != null || widget.authorName != null,
+            onBack: _back,
+          ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
             sliver: SliverList.list(
@@ -184,7 +195,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   List<Widget> _buildTop(Recipe recipe) {
     final warnings = _c.allergenWarnings;
     final catalogFailed = _c.catalog.status == CatalogStatus.error;
+    final author = widget.authorName;
     return [
+      if (author != null) ...[
+        ContributorRow(name: author, submittedAt: widget.contributedAt),
+        const SizedBox(height: 16),
+      ],
       if (warnings.isNotEmpty) ...[
         AllergenBanner(warnings: warnings),
         const SizedBox(height: 16),
@@ -352,11 +368,13 @@ class _HeroAppBar extends StatelessWidget {
   const _HeroAppBar({
     required this.id,
     required this.recipe,
+    required this.community,
     required this.onBack,
   });
 
   final String id;
   final Recipe? recipe;
+  final bool community;
   final VoidCallback onBack;
 
   @override
@@ -434,7 +452,7 @@ class _HeroAppBar extends StatelessWidget {
                   left: 24,
                   right: 24,
                   bottom: 20,
-                  child: _HeroTitle(recipe: r),
+                  child: _HeroTitle(recipe: r, community: community),
                 ),
               ],
               Positioned(
@@ -459,9 +477,10 @@ class _HeroAppBar extends StatelessWidget {
 }
 
 class _HeroTitle extends StatelessWidget {
-  const _HeroTitle({required this.recipe});
+  const _HeroTitle({required this.recipe, required this.community});
 
   final Recipe recipe;
+  final bool community;
 
   @override
   Widget build(BuildContext context) {
@@ -471,20 +490,27 @@ class _HeroTitle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppColors.surface.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            categoryLabel(r.category),
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textPrimary,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (community) const CommunityChip(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.surface.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                categoryLabel(r.category),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ),
-          ),
+          ],
         ),
         const SizedBox(height: 8),
         Text(
@@ -565,6 +591,91 @@ class _BodySkeleton extends StatelessWidget {
         const SizedBox(height: 16),
         const SkeletonBox(height: 180, radius: 16),
       ],
+    );
+  }
+}
+
+/// Chip "Cộng đồng" (nền primaryContainer, icon people) trên ảnh chi tiết món.
+class CommunityChip extends StatelessWidget {
+  const CommunityChip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.primaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.people, size: 14, color: AppColors.primaryDark),
+          SizedBox(width: 4),
+          Text(
+            'Cộng đồng',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primaryDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _two(int v) => v.toString().padLeft(2, '0');
+
+/// "29/11" từ ngày giờ VN.
+String _dayMonth(DateTime vn) => '${_two(vn.day)}/${_two(vn.month)}';
+
+/// "Đóng góp bởi {tên}" + "Đăng ngày dd/MM" (chỉ khi mở từ danh sách Cộng đồng).
+class ContributorRow extends StatelessWidget {
+  const ContributorRow({super.key, required this.name, this.submittedAt});
+
+  final String name;
+
+  /// UTC từ DB; hiện theo ngày giờ VN.
+  final DateTime? submittedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = submittedAt;
+    return Container(
+      padding: const EdgeInsets.only(bottom: 16),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.outline)),
+      ),
+      child: Row(
+        children: [
+          AuthorAvatar(name: name, size: 32),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Đóng góp bởi $name',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (at != null)
+                  Text(
+                    'Đăng ngày ${_dayMonth(at.toUtc().add(const Duration(hours: 7)))}',
+                    style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

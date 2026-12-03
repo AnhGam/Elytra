@@ -58,6 +58,7 @@ class Recipe {
     required this.sodiumMg,
     this.allergenIds = const {},
     this.condimentAllergenIds = const {},
+    this.createdBy,
   });
 
   final String id;
@@ -79,6 +80,10 @@ class Recipe {
   final double sodiumMg;
   final Set<int> allergenIds;
   final Set<int> condimentAllergenIds;
+
+  /// `recipes.created_by`: có giá trị = món cộng đồng. Chỉ chi tiết (`fetchDetail`)
+  /// đọc được; `search_recipes` không trả cột này.
+  final String? createdBy;
 
   int get totalMinutes => prepMinutes + cookMinutes;
 
@@ -114,6 +119,7 @@ class Recipe {
         sodiumMg: _numOr0(row['sodium_mg_per_serving']),
         allergenIds: allergenIds,
         condimentAllergenIds: condimentAllergenIds,
+        createdBy: row['created_by'] is String ? row['created_by'] as String : null,
       );
 }
 
