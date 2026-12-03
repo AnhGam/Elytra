@@ -10,6 +10,7 @@ import 'package:elytra/features/profile/profile_labels.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 
@@ -48,8 +49,10 @@ void main() {
   Future<void> pumpEditBody(
     WidgetTester t, {
     UserNutritionProfile? profile,
+    double width = 390,
+    double textScale = 1,
   }) async {
-    t.view.physicalSize = const Size(390, 1800);
+    t.view.physicalSize = Size(width, 1800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     if (profile != null) recipes.profile = profile;
@@ -57,9 +60,14 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         // Scope bọc cả Navigator để màn được push vẫn thấy
-        builder: (_, child) => DiaryScope(
-          store: diary,
-          child: RecipeScope(catalog: catalog, child: child!),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: DiaryScope(
+            store: diary,
+            child: RecipeScope(catalog: catalog, child: child!),
+          ),
         ),
         home: Builder(
           builder: (context) => Scaffold(
@@ -226,19 +234,48 @@ void main() {
     expect(saveButton(t).onPressed, isNotNull);
   });
 
-  testWidgets('B8 3 chip Mục tiêu cùng 1 hàng ở bề ngang 390, canh trái', (
-    t,
-  ) async {
-    await pumpEditBody(t);
+  // Font test (mỗi ký tự rộng 1 em) rộng hơn nhiều so với Be Vietnam Pro, nên
+  // kiểm "1 hàng" trên view rộng 600. Với font thật ở 390, chip có ✓ dài nhất
+  // ("Duy trì cân nặng") kết thúc ở x ≈ 358 / 366.
+  testWidgets('B8 chip Mục tiêu: 1 hàng, canh trái, cách 8', (t) async {
+    await pumpEditBody(t, width: 600);
     for (final selected in Goal.values) {
       await t.tap(find.text(goalLabel(selected)));
       await t.pump();
-      final ys = [
-        for (final g in Goal.values) t.getCenter(find.text(goalLabel(g))).dy,
+      final pills = [
+        for (final g in Goal.values)
+          t.getRect(
+            find.ancestor(of: find.text(goalLabel(g)), matching: find.byType(InkWell)).first,
+          ),
       ];
-      expect(ys.toSet(), hasLength(1), reason: 'đang chọn $selected');
-      expect(t.getTopLeft(find.byKey(const Key('goal-pills'))).dx, 24);
+      expect({for (final r in pills) r.top}, hasLength(1), reason: 'đang chọn $selected');
+      expect(pills.first.left, 24);
+      expect(pills[1].left - pills[0].right, 8);
+      expect(pills[2].left - pills[1].right, 8);
     }
+  });
+
+  testWidgets('B10 chữ hệ thống x1,5: chip xuống dòng canh trái, không thu nhỏ chữ', (
+    t,
+  ) async {
+    await pumpEditBody(t, textScale: 1.5);
+    final pills = [
+      for (final g in Goal.values)
+        t.getRect(
+          find.ancestor(of: find.text(goalLabel(g)), matching: find.byType(InkWell)).first,
+        ),
+    ];
+    expect({for (final r in pills) r.top}.length, greaterThan(1));
+    // Hàng mới bắt đầu sát lề trái, cách hàng trên 8
+    final wrapped = pills.firstWhere((r) => r.top > pills.first.top);
+    expect(wrapped.left, 24);
+    expect(wrapped.top - pills.first.bottom, 8);
+    // Chữ vẫn phóng theo hệ thống, không bị thu lại
+    expect(
+      t.renderObject<RenderParagraph>(find.text(goalLabel(Goal.gainWeight))).textScaler,
+      const TextScaler.linear(1.5),
+    );
+    expect(find.byType(FittedBox), findsNothing);
   });
 
   testWidgets('B9 Lưu: đổi 1 ô thì bật (nền primaryDark), trả về cũ thì khoá', (
@@ -278,6 +315,41 @@ void main() {
     await t.enterText(find.byKey(const Key('age')), '22');
     await t.pump();
     expect(saveButton(t).onPressed, isNull);
+  });
+
+  testWidgets('B11 calo mới bằng hiện tại: chỉ hiện 1 số, không có ›', (t) async {
+    const body = BodyInfo(
+      gender: Gender.female,
+      age: 22,
+      heightCm: 160,
+      weightKg: 52,
+      activity: ActivityLevel.moderate,
+      goal: Goal.maintain,
+    );
+    final kcal = NutritionCalculator.compute(body).targetKcal.round();
+    await pumpEditBody(
+      t,
+      profile: UserNutritionProfile(
+        fullName: 'Lan Anh',
+        targetKcal: kcal.toDouble(),
+        gender: Gender.female,
+        age: 22,
+        heightCm: 160,
+        weightKg: 52,
+        activity: ActivityLevel.moderate,
+        goal: Goal.maintain,
+      ),
+    );
+    final card = find.byKey(const Key('compare-card'));
+    expect(find.descendant(of: card, matching: find.text('${kcalVi(kcal.toDouble())} kcal')),
+        findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text(kcalVi(kcal.toDouble()))), findsNothing);
+    expect(find.descendant(of: card, matching: find.byIcon(Icons.chevron_right)), findsNothing);
+    // Đổi cân nặng thì hiện lại cũ › mới
+    await t.enterText(find.byKey(const Key('weight')), '60');
+    await t.pump();
+    expect(find.descendant(of: card, matching: find.text(kcalVi(kcal.toDouble()))), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
   });
 
   testWidgets('B7 nhập số thập phân bằng dấu phẩy', (t) async {

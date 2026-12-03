@@ -244,25 +244,20 @@ class _EditBodyScreenState extends State<EditBodyScreen> {
           ),
           const SizedBox(height: 20),
           const _Label('Mục tiêu'),
-          // 1 hàng, canh trái, cách 8 (ca-nhan-03). Màn hẹp / chữ lớn thì thu nhỏ
-          // cả hàng chứ không xuống dòng.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              key: const Key('goal-pills'),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final g in Goal.values) ...[
-                  if (g != Goal.values.first) const SizedBox(width: 8),
-                  _GoalPill(
-                    label: goalLabel(g),
-                    selected: _goal == g,
-                    onTap: () => setState(() => _goal = g),
-                  ),
-                ],
-              ],
-            ),
+          // 1 hàng, canh trái, cách 8 (ca-nhan-03). Không vừa (chữ hệ thống to)
+          // thì xuống dòng, không thu nhỏ chữ.
+          Wrap(
+            key: const Key('goal-pills'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final g in Goal.values)
+                _GoalPill(
+                  label: goalLabel(g),
+                  selected: _goal == g,
+                  onTap: () => setState(() => _goal = g),
+                ),
+            ],
           ),
           if (draft != null) ...[
             const SizedBox(height: 20),
@@ -487,13 +482,16 @@ class _GoalPill extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         customBorder: const StadiumBorder(),
-        child: SizedBox(
-          height: 48,
-          child: Center(
+        // Vùng chạm tối thiểu 48; chip cao 32, chữ to thì cao theo nội dung
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Align(
             widthFactor: 1,
+            heightFactor: 1,
             child: Container(
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              constraints: const BoxConstraints(minHeight: 32),
+              // Ngang 10 để 3 chip (kể cả chip có ✓) vừa 1 hàng ở màn 390
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: ShapeDecoration(
                 color: selected ? AppColors.primaryContainer : AppColors.surface,
                 shape: StadiumBorder(
@@ -502,22 +500,29 @@ class _GoalPill extends StatelessWidget {
                   ),
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (selected) ...[
-                    const Icon(Icons.check, size: 16, color: AppColors.primaryDark),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? AppColors.primaryDark : AppColors.textSecondary,
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected) ...[
+                      const Icon(Icons.check, size: 14, color: AppColors.primaryDark),
+                      const SizedBox(width: 4),
+                    ],
+                    // Chữ quá to so với cả dòng thì xuống dòng trong chip
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color: selected ? AppColors.primaryDark : AppColors.textSecondary,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -543,7 +548,8 @@ class _CompareCard extends StatelessWidget {
         : diff > 0
             ? 'tăng ${profileInt.format(diff)} kcal/ngày'
             : 'giữ cân';
-    final old = oldKcal;
+    // Calo mới bằng hiện tại thì chỉ hiện 1 số, ẩn số cũ và dấu ›
+    final old = oldKcal != null && oldKcal!.round() != r.targetKcal.round() ? oldKcal : null;
     return Container(
       key: const Key('compare-card'),
       width: double.infinity,
