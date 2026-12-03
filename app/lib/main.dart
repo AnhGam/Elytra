@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:elytra/core/auth_stream.dart';
 import 'package:elytra/core/router.dart';
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/admin/admin_gate.dart';
@@ -37,25 +38,25 @@ class _ElytraAppState extends State<ElytraApp> {
   // Bộ nhớ đệm món ăn dùng chung cả app; tự xóa khi đăng xuất/đổi tài khoản
   late final RecipeCatalog _catalog = RecipeCatalog(
     repo: recipeRepo,
-    userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    userIdChanges: authUserIds,
   );
 
   // Nhật ký bữa ăn dùng chung cả app; tự xoá khi đăng xuất/đổi tài khoản
   late final DiaryStore _diary = DiaryStore(
     repo: mealLogRepo,
-    userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    userIdChanges: authUserIds,
   );
 
   // Món yêu thích dùng chung cả app; tự xoá khi đăng xuất/đổi tài khoản
   late final FavoritesStore _favorites = FavoritesStore(
     repo: favoritesRepo,
-    userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    userIdChanges: authUserIds,
   );
 
   // Món của tôi (đóng góp lên Cộng đồng); tự xoá khi đăng xuất/đổi tài khoản
   late final MyRecipesStore _myRecipes = MyRecipesStore(
     repo: communityRepo,
-    userIdChanges: supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+    userIdChanges: authUserIds,
     // Gửi / gửi lại / xoá món của mình thì đếm lại hàng chờ (badge admin)
     onSubmissionsChanged: adminGate.refreshPendingCount,
   );

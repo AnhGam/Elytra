@@ -9,6 +9,7 @@ import 'package:elytra/core/app_shell.dart';
 import 'package:elytra/core/edit_window.dart';
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/core/pending_onboarding.dart';
+import 'package:elytra/core/auth_stream.dart';
 import 'package:elytra/features/admin/admin_gate.dart';
 import 'package:elytra/features/admin/admin_models.dart';
 import 'package:elytra/features/admin/admin_repository.dart';
@@ -53,12 +54,12 @@ abstract class AuthGate implements Listenable {
 /// qua: mỗi lần báo, go_router đọc lại vị trí hiện tại và dựng lại màn vừa
 /// `push` (mất State, hoặc dựng lại màn vừa `pop` nếu chưa kịp sang khung hình sau).
 class AuthNotifier extends ChangeNotifier implements AuthGate {
-  /// [events] mặc định `supabase.auth.onAuthStateChange`; [hasSession] mặc định
+  /// [events] mặc định [authEvents] (đã bỏ lỗi); [hasSession] mặc định
   /// đọc `supabase.auth.currentSession` (tiêm để test).
   AuthNotifier({Stream<AuthState>? events, bool Function()? hasSession})
       : _hasSession = hasSession ?? (() => supabase.auth.currentSession != null) {
     _loggedIn = _hasSession();
-    _sub = (events ?? supabase.auth.onAuthStateChange).listen(_onEvent);
+    _sub = (events ?? authEvents).listen(_onEvent);
   }
 
   final bool Function() _hasSession;
@@ -106,8 +107,7 @@ final adminGate = AdminGate(
   check: adminRepo.isAdmin,
   countPending: () async =>
       (await adminRepo.pending(page: 1, pageSize: 1)).totalCount,
-  userIdChanges:
-      supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+  userIdChanges: authUserIds,
   refreshOnResume: true,
 );
 
