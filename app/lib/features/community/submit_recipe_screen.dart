@@ -64,6 +64,7 @@ class _SubmitRecipeScreenState extends State<SubmitRecipeScreen> {
   final _cook = TextEditingController();
   bool _synced = false;
   bool _leaving = false;
+  final _stepsEditor = GlobalKey<InstructionStepEditorState>();
 
   SubmitRecipeController get c => _c!;
   bool get _isEdit => widget.editId != null;
@@ -158,7 +159,9 @@ class _SubmitRecipeScreenState extends State<SubmitRecipeScreen> {
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     await c.submit();
-    if (!mounted || c.lastFailure is! RateLimited) return;
+    if (!mounted) return;
+    _revealStepError();
+    if (c.lastFailure is! RateLimited) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -178,6 +181,19 @@ class _SubmitRecipeScreenState extends State<SubmitRecipeScreen> {
         ],
       ),
     );
+  }
+
+  /// Bước nấu đang lỗi (vd. thiếu mô tả): cuộn tới thẻ của bước đầu tiên bị lỗi.
+  void _revealStepError() {
+    if (c.step != 2) return;
+    final rows = [
+      for (final k in c.errors.keys)
+        if (RegExp(r'^instructions\.(\d+)\.').firstMatch(k) case final m?)
+          int.parse(m.group(1)!),
+    ]..sort();
+    if (rows.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _stepsEditor.currentState?.reveal(rows.first));
   }
 
   void _snack(String text) {
@@ -659,6 +675,7 @@ class _SubmitRecipeScreenState extends State<SubmitRecipeScreen> {
       if (e['instructions'] != null) _Helper(error: e['instructions']),
       const SizedBox(height: 12),
       InstructionStepEditor(
+        key: _stepsEditor,
         steps: d.steps,
         errors: e,
         enabled: !c.busy,

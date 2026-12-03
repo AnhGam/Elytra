@@ -27,24 +27,38 @@ class InstructionStepEditor extends StatefulWidget {
   final bool enabled;
 
   @override
-  State<InstructionStepEditor> createState() => _InstructionStepEditorState();
+  State<InstructionStepEditor> createState() => InstructionStepEditorState();
 }
 
-class _InstructionStepEditorState extends State<InstructionStepEditor> {
-  /// Ô nhập theo `DraftStep.key` (giữ con trỏ khi kéo đổi chỗ).
+class InstructionStepEditorState extends State<InstructionStepEditor> {
+  // Ô nhập và khung của mỗi bước sống theo `DraftStep.key` (không theo vị trí),
+  // tạo ngoài build nên kéo đổi chỗ không tạo lại ô nhập.
   final _titles = <int, TextEditingController>{};
   final _descs = <int, TextEditingController>{};
+  final _cards = <int, GlobalKey>{};
 
-  TextEditingController _ctl(Map<int, TextEditingController> m, int key, String text) {
-    final c = m.putIfAbsent(key, () => TextEditingController(text: text));
-    if (c.text != text) c.text = text;
-    return c;
+  @override
+  void initState() {
+    super.initState();
+    _syncControllers();
   }
 
   @override
-  void didUpdateWidget(InstructionStepEditor old) {
-    super.didUpdateWidget(old);
-    final keys = {for (final s in widget.steps) s.key};
+  void didUpdateWidget(InstructionStepEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncControllers();
+  }
+
+  /// Tạo ô nhập cho bước mới, bỏ ô của bước đã xoá. Chỉ ghi chữ khi nháp khác ô
+  /// (vd. vừa tải nháp); ô người dùng đang gõ thì nháp luôn trùng nên không đụng.
+  void _syncControllers() {
+    final keys = <int>{};
+    for (final s in widget.steps) {
+      keys.add(s.key);
+      _put(_titles, s.key, s.title);
+      _put(_descs, s.key, s.description);
+      _cards.putIfAbsent(s.key, GlobalKey.new);
+    }
     for (final m in [_titles, _descs]) {
       m.removeWhere((k, c) {
         if (keys.contains(k)) return false;
@@ -52,6 +66,25 @@ class _InstructionStepEditorState extends State<InstructionStepEditor> {
         return true;
       });
     }
+    _cards.removeWhere((k, _) => !keys.contains(k));
+  }
+
+  static void _put(Map<int, TextEditingController> m, int key, String text) {
+    final c = m[key];
+    if (c == null) {
+      m[key] = TextEditingController(text: text);
+    } else if (c.text != text) {
+      c.text = text;
+    }
+  }
+
+  /// Cuộn tới thẻ của bước thứ [index] (vd. bước đang có lỗi).
+  void reveal(int index) {
+    if (index < 0 || index >= widget.steps.length) return;
+    final ctx = _cards[widget.steps[index].key]?.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(ctx,
+        alignment: 0.1, duration: const Duration(milliseconds: 250));
   }
 
   @override
@@ -70,12 +103,16 @@ class _InstructionStepEditorState extends State<InstructionStepEditor> {
       physics: const NeverScrollableScrollPhysics(),
       buildDefaultDragHandles: false,
       itemCount: steps.length,
+      // Ô đang focus bị kéo đi thì lớp con trỏ / tay cầm chọn chữ (FollowerLayer)
+      // vẽ trước ô (LeaderLayer) đã nằm trong lớp kéo → lỗi mỗi khung hình.
+      onReorderStart: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       onReorderItem: widget.onReorder,
-      proxyDecorator: (child, _, _) => Material(
+      // Bản đang kéo là ảnh tĩnh: không có ô nhập, không dùng chung controller
+      proxyDecorator: (_, index, _) => Material(
         color: Colors.transparent,
         elevation: 4,
         borderRadius: BorderRadius.circular(16),
-        child: child,
+        child: _StepPreview(index: index, step: steps[index]),
       ),
       itemBuilder: (context, i) {
         final s = steps[i];
@@ -83,9 +120,11 @@ class _InstructionStepEditorState extends State<InstructionStepEditor> {
           key: ValueKey(s.key),
           padding: const EdgeInsets.only(bottom: 12),
           child: _StepCard(
+            key: _cards[s.key],
             index: i,
-            title: _ctl(_titles, s.key, s.title),
-            description: _ctl(_descs, s.key, s.description),
+            stepKey: s.key,
+            title: _titles[s.key]!,
+            description: _descs[s.key]!,
             titleError: widget.errors['instructions.$i.title'],
             descError: widget.errors['instructions.$i.description'],
             enabled: widget.enabled,
@@ -100,9 +139,89 @@ class _InstructionStepEditorState extends State<InstructionStepEditor> {
   }
 }
 
+const _titleStyle =
+    TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary);
+const _descStyle = TextStyle(fontSize: 15, height: 20 / 15, color: AppColors.textSecondary);
+const _hintColor = TextStyle(color: AppColors.textMuted);
+const _titleHint = 'Tên bước (tuỳ chọn), vd. Sơ chế';
+const _descHint = 'Mô tả cách làm (bắt buộc)';
+
+BoxDecoration _cardDecoration(bool bad) => BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: bad ? AppColors.error : AppColors.outline),
+    );
+
+const _handle = SizedBox(
+  width: 40,
+  height: 48,
+  child: Icon(Icons.drag_indicator, size: 20, color: AppColors.textSubtle),
+);
+
+Widget _number(int n) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration:
+            const BoxDecoration(color: AppColors.primaryContainer, shape: BoxShape.circle),
+        child: Text('$n',
+            style: const TextStyle(
+                fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+      ),
+    );
+
+/// Ảnh tĩnh của bước đang kéo.
+class _StepPreview extends StatelessWidget {
+  const _StepPreview({required this.index, required this.step});
+
+  final int index;
+  final DraftStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = step.title.trim();
+    final desc = step.description.trim();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(0, 8, 52, 12),
+      decoration: _cardDecoration(false),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _handle,
+          _number(index + 1),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(title.isEmpty ? _titleHint : title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: title.isEmpty ? _titleStyle.merge(_hintColor) : _titleStyle),
+                  const SizedBox(height: 8),
+                  Text(desc.isEmpty ? _descHint : desc,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: desc.isEmpty ? _descStyle.merge(_hintColor) : _descStyle),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _StepCard extends StatelessWidget {
   const _StepCard({
+    super.key,
     required this.index,
+    required this.stepKey,
     required this.title,
     required this.description,
     required this.titleError,
@@ -115,6 +234,9 @@ class _StepCard extends StatelessWidget {
   });
 
   final int index;
+
+  /// `DraftStep.key`: khoá ổn định của ô nhập khi đổi chỗ.
+  final int stepKey;
   final TextEditingController title;
   final TextEditingController description;
   final String? titleError;
@@ -128,6 +250,7 @@ class _StepCard extends StatelessWidget {
   static InputDecoration _bare(String hint) => InputDecoration(
         isDense: true,
         border: InputBorder.none,
+        counterText: '',
         contentPadding: const EdgeInsets.symmetric(vertical: 4),
         hintText: hint,
         hintStyle: const TextStyle(color: AppColors.textMuted),
@@ -136,14 +259,9 @@ class _StepCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = index + 1;
-    final bad = titleError != null || descError != null;
     return Container(
       padding: const EdgeInsets.fromLTRB(0, 8, 4, 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: bad ? AppColors.error : AppColors.outline),
-      ),
+      decoration: _cardDecoration(titleError != null || descError != null),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -153,28 +271,10 @@ class _StepCard extends StatelessWidget {
             child: Semantics(
               container: true,
               label: 'Kéo để đổi thứ tự bước $n',
-              child: const SizedBox(
-                width: 40,
-                height: 48,
-                child: Icon(Icons.drag_indicator, size: 20, color: AppColors.textSubtle),
-              ),
+              child: _handle,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                  color: AppColors.primaryContainer, shape: BoxShape.circle),
-              child: Text('$n',
-                  style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark)),
-            ),
-          ),
+          _number(n),
           const SizedBox(width: 8),
           Expanded(
             child: Padding(
@@ -182,31 +282,33 @@ class _StepCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Tiêu đề ngắn: tối đa 2 dòng, chữ dài xuống dòng thay vì cuộn ngang
                   TextField(
-                    key: Key('step-title-$index'),
+                    key: ValueKey('step-title-$stepKey'),
                     controller: title,
                     enabled: enabled,
+                    minLines: 1,
+                    maxLines: 2,
                     maxLength: DraftLimits.stepTitleMax,
                     onChanged: onTitle,
                     textInputAction: TextInputAction.next,
-                    style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary),
-                    decoration: _bare('Tiêu đề (tuỳ chọn)').copyWith(counterText: ''),
+                    style: _titleStyle,
+                    decoration: _bare(_titleHint),
                   ),
                   if (titleError != null) _Error(titleError!),
+                  const SizedBox(height: 4),
+                  // Mô tả: nhiều dòng, tự giãn theo nội dung
                   TextField(
-                    key: Key('step-desc-$index'),
+                    key: ValueKey('step-desc-$stepKey'),
                     controller: description,
                     enabled: enabled,
+                    minLines: 2,
                     maxLines: null,
-                    minLines: 1,
+                    keyboardType: TextInputType.multiline,
                     maxLength: DraftLimits.stepDescMax,
                     onChanged: onDescription,
-                    style: const TextStyle(
-                        fontSize: 15, height: 20 / 15, color: AppColors.textSecondary),
-                    decoration: _bare('Mô tả bước nấu').copyWith(counterText: ''),
+                    style: _descStyle,
+                    decoration: _bare(_descHint),
                   ),
                   if (descError != null) _Error(descError!),
                 ],
@@ -233,6 +335,17 @@ class _Error extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 2, bottom: 4),
-        child: Text(text, style: const TextStyle(fontSize: 13, color: AppColors.error)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.error),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(text,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.error)),
+            ),
+          ],
+        ),
       );
 }

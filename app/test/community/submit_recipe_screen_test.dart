@@ -356,4 +356,25 @@ void main() {
     expect(find.text('Bước 3/3'), findsOneWidget);
     expect(find.text('Sơ chế'), findsOneWidget);
   });
+
+  testWidgets('W9 bước có tiêu đề mà thiếu mô tả: lỗi dưới ô mô tả và cuộn tới bước đó',
+      (t) async {
+    final c = SubmitRecipeController(repo: repo, store: store);
+    c.update((_) => draft().copyWith(steps: [
+          for (var i = 0; i < 6; i++)
+            DraftStep(key: i, title: 'Bước $i', description: i == 5 ? '' : 'Làm $i'),
+        ]));
+    await pumpForm(t, c: c);
+    t.view.physicalSize = const Size(390, 700);
+    await t.pump();
+    await t.tap(find.byKey(const Key('step-tab-2')));
+    await t.pumpAndSettle();
+    expect(find.text('Nhập mô tả bước').hitTestable(), findsNothing);
+    await t.tap(find.text('Gửi duyệt'));
+    await t.pumpAndSettle();
+    expect(repo.submitCalls, isEmpty);
+    expect(c.errors, {'instructions.5.description': 'Nhập mô tả bước'});
+    // Đã cuộn: dòng lỗi nằm trong vùng nhìn thấy
+    expect(find.text('Nhập mô tả bước').hitTestable(), findsOneWidget);
+  });
 }
