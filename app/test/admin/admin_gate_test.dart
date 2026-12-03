@@ -116,6 +116,22 @@ void main() {
   });
 
   group('refreshPendingCount', () {
+    test('G7b lần kiểm quyền trước lỗi → refreshPendingCount kiểm lại quyền', () async {
+      var offline = true;
+      final g = AdminGate(
+          check: () async => offline ? throw const SocketException('x') : true,
+          countPending: () async => 3);
+      addTearDown(g.dispose);
+      await g.refresh();
+      expect(g.failed, isTrue);
+      expect(g.status, AdminStatus.unknown);
+      offline = false;
+      await g.refreshPendingCount();
+      expect(g.failed, isFalse);
+      expect(g.isAdmin, isTrue);
+      expect(g.pendingCount, 3);
+    });
+
     test('G7 admin: đếm lại và báo; user thường: không gọi', () async {
       var n = 3;
       var calls = 0;

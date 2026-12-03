@@ -57,7 +57,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       MyRecipesScope.maybeOf(context)?.ensureLoaded().catchError((Object _) {});
       FavoritesScope.maybeOf(context)?.ensureLoaded().catchError((Object _) {});
       final gate = AdminScope.maybeOf(context);
-      if (gate != null && gate.isAdmin) gate.refresh();
+      // Lần kiểm quyền trước lỗi (mất mạng) thì kiểm lại luôn
+      if (gate != null && (gate.isAdmin || gate.failed)) gate.refresh();
     });
   }
 

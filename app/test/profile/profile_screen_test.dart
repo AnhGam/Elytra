@@ -389,4 +389,26 @@ void main() {
       expect(find.text('4'), findsOneWidget);
     });
   });
+
+  testWidgets('P-B4 kiểm quyền lúc mất mạng: mở Cá nhân / chọn tab thì kiểm lại, dòng Quản trị hiện',
+      (t) async {
+    var offline = true;
+    final gate = AdminGate(
+        check: () async => offline ? throw const SocketException('x') : true,
+        countPending: () async => 2);
+    addTearDown(gate.dispose);
+    await gate.refresh();
+    expect(gate.failed, isTrue);
+    final r = await pumpProfile(t, admin: gate);
+    // Vẫn mất mạng: không có dòng Quản trị
+    expect(find.text('Quản trị nội dung'), findsNothing);
+    r.go('/recipes');
+    await t.pumpAndSettle();
+    offline = false;
+    await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Cá nhân')));
+    await t.pumpAndSettle();
+    expect(gate.isAdmin, isTrue);
+    expect(find.text('Quản trị nội dung'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+  });
 }

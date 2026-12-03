@@ -103,9 +103,13 @@ class AdminGate extends ChangeNotifier {
     _notify();
   }
 
-  /// Chỉ đếm lại số món chờ duyệt (không kiểm lại quyền). Chỉ chạy khi đang là
-  /// admin; lỗi thì giữ số cũ; gọi trùng lúc đang đếm thì dùng chung lần đang chạy.
+  /// Đếm lại số món chờ duyệt. Chỉ chạy khi đang là admin; lỗi thì giữ số cũ;
+  /// gọi trùng lúc đang đếm thì dùng chung lần đang chạy.
+  ///
+  /// Lần kiểm quyền trước bị lỗi (vd. mở app lúc mất mạng) thì kiểm lại quyền
+  /// (kèm đếm), để dòng Quản trị không bị ẩn suốt phiên.
   Future<void> refreshPendingCount() {
+    if (_failed && _status == AdminStatus.unknown) return refresh();
     final count = countPending;
     if (!isAdmin || count == null) return Future.value();
     final running = _countFlight;
