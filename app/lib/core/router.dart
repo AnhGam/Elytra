@@ -208,13 +208,13 @@ GoRouter buildRouter({
       GoRoute(
         path: '/community/new',
         parentNavigatorKey: rootKey,
-        builder: (_, _) => const SubmitRecipeScreen(),
+        builder: (_, _) => SubmitRecipeScreen(repo: communityRepo),
       ),
       GoRoute(
         path: '/community/:id/edit',
         parentNavigatorKey: rootKey,
         builder: (_, state) =>
-            SubmitRecipeScreen(editId: state.pathParameters['id']),
+            SubmitRecipeScreen(editId: state.pathParameters['id'], repo: communityRepo),
       ),
       GoRoute(
         path: '/my-recipes',

@@ -299,6 +299,21 @@ class RecipeDraft {
         rejectReason: rejectReason ?? this.rejectReason,
       );
 
+  /// Bản sao không có ảnh ([copyWith] không đặt được `imageUrl` về null).
+  RecipeDraft withoutImage() => RecipeDraft(
+        id: id,
+        title: title,
+        category: category,
+        description: description,
+        servings: servings,
+        prepMinutes: prepMinutes,
+        cookMinutes: cookMinutes,
+        difficulty: difficulty,
+        ingredients: ingredients,
+        steps: steps,
+        rejectReason: rejectReason,
+      );
+
   /// Tham số cho RPC submit_recipe (api-contract 6.1).
   Map<String, Object?> toParams() {
     final desc = description.trim();
