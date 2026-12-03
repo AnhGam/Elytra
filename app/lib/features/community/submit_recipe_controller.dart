@@ -370,7 +370,8 @@ class SubmitRecipeController extends ChangeNotifier {
     while (true) {
       await store.refresh();
       if (_disposed) return;
-      if (store.status == MyRecipesStatus.ready) break;
+      // Đọc được danh sách mới (không phải bản cũ giữ lại sau lỗi)
+      if (store.status == MyRecipesStatus.ready && !store.refreshFailed) break;
       await Future<void>.delayed(retryDelay);
       if (_disposed) return;
     }

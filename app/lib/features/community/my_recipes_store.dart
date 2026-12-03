@@ -27,7 +27,13 @@ class MyRecipesStore extends ChangeNotifier {
   Future<void>? _flight;
   int _generation = 0;
 
+  bool _refreshFailed = false;
+
   MyRecipesStatus get status => _status;
+
+  /// Lần tải lại gần nhất lỗi trong khi đã có danh sách: [status] vẫn `ready`,
+  /// [items] giữ bản cũ. Xoá khi lần tải sau thành công.
+  bool get refreshFailed => _refreshFailed;
   List<MyRecipe> get items => List.unmodifiable(_items);
   int get pendingCount =>
       _items.where((r) => r.status == RecipeStatus.pending).length;
@@ -59,9 +65,14 @@ class MyRecipesStore extends ChangeNotifier {
         if (gen != _generation) return;
         _items = rows;
         _status = MyRecipesStatus.ready;
+        _refreshFailed = false;
       } catch (_) {
         if (gen != _generation) return;
-        _status = MyRecipesStatus.error;
+        if (_status == MyRecipesStatus.ready) {
+          _refreshFailed = true;
+        } else {
+          _status = MyRecipesStatus.error;
+        }
       }
       _notify();
     }()
@@ -102,6 +113,7 @@ class MyRecipesStore extends ChangeNotifier {
     _items = const [];
     _flight = null;
     _status = MyRecipesStatus.idle;
+    _refreshFailed = false;
     _notify();
   }
 

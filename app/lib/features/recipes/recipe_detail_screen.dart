@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:elytra/features/community/widgets/community_recipe_card.dart';
 import 'package:elytra/core/theme.dart';
+import 'package:elytra/core/vn_date.dart';
 import 'package:elytra/features/favorites/widgets/favorite_button.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/recipes/recipe.dart';
@@ -623,11 +624,6 @@ class CommunityChip extends StatelessWidget {
   }
 }
 
-String _two(int v) => v.toString().padLeft(2, '0');
-
-/// "29/11" từ ngày giờ VN.
-String _dayMonth(DateTime vn) => '${_two(vn.day)}/${_two(vn.month)}';
-
 /// "Đóng góp bởi {tên}" + "Được duyệt ngày dd/MM" (chỉ khi mở từ danh sách Cộng đồng).
 class ContributorRow extends StatelessWidget {
   const ContributorRow({super.key, required this.name, this.reviewedAt});
@@ -665,7 +661,7 @@ class ContributorRow extends StatelessWidget {
                 ),
                 if (at != null)
                   Text(
-                    'Được duyệt ngày ${_dayMonth(at.toUtc().add(const Duration(hours: 7)))}',
+                    'Được duyệt ngày ${vnDayMonth(at)}',
                     style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                   ),
               ],

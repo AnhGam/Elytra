@@ -78,4 +78,16 @@ void main() {
     await store.ensureLoaded();
     expect(store.status, MyRecipesStatus.error);
   });
+
+  test('S4 refresh lỗi khi đã có danh sách: giữ items, status ready, refreshFailed', () async {
+    repo.mine = [MyRecipe(id: 'a', title: 'Món A', status: RecipeStatus.pending)];
+    await store.refresh();
+    repo.failOnce['myRecipes'] = const NetworkFailure();
+    await store.refresh();
+    expect(store.status, MyRecipesStatus.ready);
+    expect(store.items.single.id, 'a');
+    expect(store.refreshFailed, isTrue);
+    await store.refresh();
+    expect(store.refreshFailed, isFalse);
+  });
 }
