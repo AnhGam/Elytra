@@ -137,6 +137,7 @@ MealType parseChatMeal(Map<String, String> q, DateTime now) =>
 /// [profileRepo]: repo cho màn Đổi mật khẩu (null = [profileRepo] toàn cục).
 /// [communityRepo]: repo cho segment Cộng đồng (null = `communityRepo` toàn cục).
 /// [admin] null thì coi như không phải admin (chặn mọi đường `/admin…`).
+/// [adminRepository]: repo của màn Quản trị (null = `adminRepo` toàn cục).
 GoRouter buildRouter({
   required AuthGate auth,
   AdminGate? admin,
@@ -145,6 +146,7 @@ GoRouter buildRouter({
   WidgetBuilder? profileBuilder,
   ProfileRepository? profileRepo,
   CommunityRepository? communityRepo,
+  AdminRepository? adminRepository,
   Widget Function(BuildContext context, MealType meal)? chatBuilder,
 }) {
   final rootKey = GlobalKey<NavigatorState>();
@@ -224,13 +226,14 @@ GoRouter buildRouter({
       GoRoute(
         path: '/admin',
         parentNavigatorKey: rootKey,
-        builder: (_, _) => const AdminScreen(),
+        builder: (_, _) => AdminScreen(repo: adminRepository),
         routes: [
           GoRoute(
             path: 'review/:id',
             parentNavigatorKey: rootKey,
             builder: (_, state) => ReviewDetailScreen(
               id: state.pathParameters['id']!,
+              repo: adminRepository,
               initial: state.extra is PendingRecipe
                   ? state.extra as PendingRecipe
                   : null,

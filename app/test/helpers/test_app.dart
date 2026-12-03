@@ -1,5 +1,6 @@
 import 'package:elytra/core/router.dart';
 import 'package:elytra/features/admin/admin_gate.dart';
+import 'package:elytra/features/admin/admin_repository.dart';
 import 'package:elytra/features/chat/chat_repository.dart';
 import 'package:elytra/features/chat/chat_screen.dart';
 import 'package:elytra/features/community/community_repository.dart';
@@ -15,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'fake_admin_repository.dart';
 import 'fake_chat_history.dart';
 import 'fake_chat_repository.dart';
 import 'fake_community_repository.dart';
@@ -40,7 +42,7 @@ class FakeAuth extends ChangeNotifier implements AuthGate {
 /// Màn `/chat` dùng repo và lịch sử giả (ngân sách bữa báo mất mạng);
 /// [chatHistory] để dựng sẵn phiên cũ.
 /// [community]: repo của segment Cộng đồng (mặc định bản giả, danh sách trống).
-/// [admin] null thì router coi như không phải admin; [myRecipes] null thì dùng store trên repo giả.
+/// [admin] null thì router coi như không phải admin; [adminRepository]: repo màn Quản trị (mặc định bản giả, hàng chờ trống); [myRecipes] null thì dùng store trên repo giả.
 Future<GoRouter> pumpTestApp(
   WidgetTester t, {
   required AuthGate auth,
@@ -52,6 +54,7 @@ Future<GoRouter> pumpTestApp(
   MyRecipesStore? myRecipes,
   ProfileRepository? profileRepo,
   CommunityRepository? community,
+  AdminRepository? adminRepository,
   String? email = 'lananh@example.com',
   Future<void> Function()? signOut,
   String initialLocation = '/recipes',
@@ -71,6 +74,7 @@ Future<GoRouter> pumpTestApp(
     homeBuilder: homeBuilder ?? (_) => const Text('HOME'),
     profileRepo: profileRepo ?? FakeProfileRepository(),
     communityRepo: community ?? FakeCommunityRepository(),
+    adminRepository: adminRepository ?? FakeAdminRepository(),
     profileBuilder: (_) => ProfileScreen(
       repo: profileRepo ?? FakeProfileRepository(),
       email: () => email,

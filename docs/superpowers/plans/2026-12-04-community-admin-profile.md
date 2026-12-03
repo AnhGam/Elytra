@@ -880,6 +880,7 @@ testWidgets('R7 có reject_reason thì hiện khối "Lý do lần trước"; de
 - [ ] **Step 2: Chạy `flutter test test/admin/`**: FAIL.
 - [ ] **Step 3: Cài đặt** theo §6.4.1–6.4.2. Duyệt thành công thì gọi `RecipeScope.of(context).refresh()` (không await).
 - [ ] **Ghi chú (sau Task 1–5):** bấm Duyệt thì gọi `review(..., approve: true, reason: null)`, không gửi lý do. Test R3 kiểm `reviewCalls.last.reason == null`.
+- [ ] **Ghi chú (khi làm Task 12):** `submitted_at` gửi nguyên chuỗi gốc của bản đang xem (`ReviewDetail.submittedAtRaw`, không parse rồi format lại); sau `RECIPE_CHANGED` dùng chuỗi của bản vừa đọc lại. Duyệt xong: `catalog.refresh()` chạy nền, bỏ món khỏi hàng chờ tại chỗ, cập nhật `AdminGate.pendingCount` (`setPendingCount`), và nếu món có trong `MyRecipesStore` (món của chính admin) thì `refresh()` store đó. Hộp thoại Duyệt dùng `showAppDialog`. Bỏ món tại chỗ làm trang sau trên server dịch lên: `ReviewQueue.loadMore` tải trang chứa vị trí kế tiếp (có thể tải lại trang cũ) và bỏ món trùng.
 - [ ] **Step 4: Chạy `flutter test`**: PASS. `flutter analyze` sạch.
 - [ ] **Step 5: Commit**: `feat(admin): review queue, review detail, approve and reject`
 

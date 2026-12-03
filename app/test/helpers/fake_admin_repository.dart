@@ -18,6 +18,9 @@ class FakeAdminRepository implements AdminRepository {
 
   final List<(String, bool, String, String?)> reviewCalls = [];
 
+  /// Trang đã gọi `pending`, theo thứ tự.
+  final List<int> pendingPages = [];
+
   /// Nếu đặt, `aiReview` chờ đến khi gate hoàn tất.
   Completer<void>? aiGate;
 
@@ -34,8 +37,13 @@ class FakeAdminRepository implements AdminRepository {
 
   @override
   Future<PendingPage> pending({required int page, int pageSize = 20}) async {
+    pendingPages.add(page);
     _fail('pending');
-    return PendingPage.fromRows(pendingRows);
+    // Cắt theo trang như server; total_count lấy từ dòng (giữ nguyên nếu dòng có sẵn)
+    final start = (page - 1) * pageSize;
+    if (start >= pendingRows.length) return PendingPage(items: const [], totalCount: pendingRows.length);
+    final end = (start + pageSize).clamp(0, pendingRows.length);
+    return PendingPage.fromRows(pendingRows.sublist(start, end));
   }
 
   @override

@@ -121,7 +121,7 @@ void main() {
     expect(find.text('Chưa chọn'), findsOneWidget);
     await t.tap(find.text('Quản trị nội dung'));
     await t.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Quản trị'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Quản trị nội dung'), findsOneWidget);
   });
 
   testWidgets('P3 mất quyền admin (FORBIDDEN) thì dòng Quản trị biến mất', (t) async {

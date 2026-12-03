@@ -81,6 +81,13 @@ class AdminGate extends ChangeNotifier {
     _notify();
   }
 
+  /// Hàng chờ vừa tải / vừa duyệt xong: cập nhật số món chờ (badge ở Cá nhân).
+  void setPendingCount(int n) {
+    if (!isAdmin || _pendingCount == n) return;
+    _pendingCount = n;
+    _notify();
+  }
+
   /// DB trả FORBIDDEN: quyền đã mất.
   void markNotAdmin() {
     // Bỏ kết quả của lần kiểm đang chạy dở, để nó không đặt lại admin
