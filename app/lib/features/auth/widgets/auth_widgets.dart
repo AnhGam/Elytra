@@ -6,6 +6,22 @@ import 'package:elytra/core/theme.dart';
 /// Kiểm tra email đơn giản: có dạng a@b.c
 final emailRegExp = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
+/// Độ dài tối thiểu của mật khẩu mới (Đặt mật khẩu mới, Đổi mật khẩu).
+const minPasswordLength = 8;
+
+/// Lỗi ô mật khẩu mới; null nếu hợp lệ.
+String? newPasswordError(String? v) => (v ?? '').length >= minPasswordLength
+    ? null
+    : 'Mật khẩu cần tối thiểu $minPasswordLength ký tự';
+
+/// Lỗi ô nhập lại mật khẩu; null nếu khớp.
+String? confirmPasswordError(String? v, String password) =>
+    v == password ? null : 'Mật khẩu nhập lại chưa khớp';
+
+/// Cho phép bấm lưu: mật khẩu đủ dài và nhập lại khớp.
+bool canSubmitNewPassword(String password, String confirm) =>
+    newPasswordError(password) == null && confirmPasswordError(confirm, password) == null;
+
 /// Thanh trên: nút Quay lại (40x40) + tiêu đề 20 Bold
 class AuthHeader extends StatelessWidget {
   const AuthHeader({
@@ -60,7 +76,7 @@ class FieldLabel extends StatelessWidget {
 
 /// Kiểu ô nhập theo thiết kế: cao 52, bo 14, viền #E8EEF4, icon đầu dòng
 InputDecoration authInputDecoration({
-  required IconData icon,
+  IconData? icon,
   String? hint,
   String? helper,
   Widget? suffix,
@@ -76,7 +92,7 @@ InputDecoration authInputDecoration({
     hintStyle: const TextStyle(color: AppColors.outlineStrong),
     helperText: helper,
     helperStyle: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-    prefixIcon: Icon(icon, size: 18, color: AppColors.textSubtle),
+    prefixIcon: icon == null ? null : Icon(icon, size: 18, color: AppColors.textSubtle),
     suffixIcon: suffix,
     contentPadding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
     enabledBorder: border(AppColors.outline),
@@ -98,9 +114,13 @@ class PasswordField extends StatefulWidget {
     this.validator,
     this.textInputAction = TextInputAction.done,
     this.onSubmitted,
+    this.icon = Icons.lock_outline,
   });
 
   final TextEditingController controller;
+
+  /// Icon đầu ô; null thì không có (màn Đổi mật khẩu).
+  final IconData? icon;
   final String? hint;
   final String? helper;
   final FormFieldValidator<String>? validator;
@@ -126,7 +146,7 @@ class _PasswordFieldState extends State<PasswordField> {
       validator: widget.validator,
       onFieldSubmitted: (_) => widget.onSubmitted?.call(),
       decoration: authInputDecoration(
-        icon: Icons.lock_outline,
+        icon: widget.icon,
         hint: widget.hint,
         helper: widget.helper,
         suffix: IconButton(

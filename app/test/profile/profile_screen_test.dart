@@ -217,6 +217,73 @@ void main() {
     expect(find.text('Tìm trong món yêu thích'), findsOneWidget);
   });
 
+  Switch vegSwitch(WidgetTester t) => t.widget<Switch>(find.byType(Switch));
+
+  testWidgets('V1 bật ăn chay lỗi mạng → trả lại, snackbar', (t) async {
+    profiles.failOnce['setVegetarian'] = const SocketException('x');
+    profiles.holds['setVegetarian'] = Completer<void>();
+    await pumpProfile(t);
+    await t.tap(find.byType(Switch));
+    await t.pump();
+    expect(vegSwitch(t).value, isTrue); // optimistic
+    profiles.holds['setVegetarian']!.complete();
+    await t.pumpAndSettle();
+    expect(vegSwitch(t).value, isFalse);
+    expect(find.text('Chưa lưu được, thử lại'), findsOneWidget);
+  });
+
+  testWidgets('V2 bật ăn chay thành công: ghi, làm mới hồ sơ, giữ bật; đang ghi thì bỏ qua',
+      (t) async {
+    profiles.holds['setVegetarian'] = Completer<void>();
+    await pumpProfile(t);
+    final before = recipes.fetchProfileCalls;
+    await t.tap(find.byType(Switch));
+    await t.pump();
+    await t.tap(find.byType(Switch)); // bấm lại khi đang ghi
+    await t.pump();
+    expect(vegSwitch(t).value, isTrue);
+    expect(profiles.calls, [('setVegetarian', 'true')]);
+
+    recipes.profile = const UserNutritionProfile(
+      fullName: 'Lan Anh',
+      targetKcal: 1936,
+      vegetarian: true,
+    );
+    profiles.holds['setVegetarian']!.complete();
+    await t.pumpAndSettle();
+    expect(recipes.fetchProfileCalls, before + 1);
+    expect(vegSwitch(t).value, isTrue);
+    expect(find.text('Chưa lưu được, thử lại'), findsNothing);
+  });
+
+  testWidgets('V3 lỗi tải hồ sơ thì khoá switch Ăn chay, ẩn giá trị Dị ứng', (t) async {
+    recipes.failCatalogWith = const SocketException('x');
+    await pumpProfile(t);
+    expect(vegSwitch(t).onChanged, isNull);
+    expect(find.text('Chưa chọn'), findsNothing);
+  });
+
+  testWidgets('V4 Dị ứng mở sheet; lưu thì dòng hiện danh sách mới', (t) async {
+    await pumpProfile(t);
+    expect(find.text('Trứng, Hải sản'), findsOneWidget);
+    await t.tap(find.text('Dị ứng'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sữa'));
+    await t.pump();
+    await t.tap(find.text('Lưu'));
+    await t.pumpAndSettle();
+    expect(recipes.userAllergenIds, {1, 2, 3});
+    expect(find.text('Trứng, Sữa, Hải sản'), findsOneWidget);
+  });
+
+  testWidgets('V5 Đổi mật khẩu mở màn đổi mật khẩu', (t) async {
+    await pumpProfile(t);
+    await t.tap(find.text('Đổi mật khẩu'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Đổi mật khẩu'), findsOneWidget);
+    expect(find.text('Tối thiểu 8 ký tự'), findsOneWidget);
+  });
+
   testWidgets('P9 Đăng xuất gửi DELETE treo trước signOut', (t) async {
     final order = <String>[];
     final repo = FakeMealLogRepository();

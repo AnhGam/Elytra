@@ -38,6 +38,10 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _signingOut = false;
 
+  /// Giá trị Ăn chay vừa bấm, hiện ngay trong lúc chờ ghi / chờ tải lại hồ sơ.
+  bool? _vegetarian;
+  bool _savingVegetarian = false;
+
   ProfileRepository get _repo => widget.repo ?? profileRepo;
 
   @override
@@ -69,6 +73,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
+  }
+
+  /// Ghi ngay (optimistic); lỗi thì trả switch về giá trị cũ. Đang ghi thì bỏ qua.
+  Future<void> _setVegetarian(RecipeCatalog catalog, bool on) async {
+    if (_savingVegetarian) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _vegetarian = on;
+      _savingVegetarian = true;
+    });
+    try {
+      await _repo.setVegetarian(on);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _vegetarian = null;
+        _savingVegetarian = false;
+      });
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Chưa lưu được, thử lại')),
+      );
+      return;
+    }
+    if (mounted) setState(() => _savingVegetarian = false);
+    // Tải lại hồ sơ chạy nền; xong thì bỏ giá trị tạm. Lỗi thì giữ giá trị vừa ghi.
+    catalog.refreshProfile().then((_) {
+      if (mounted && !_savingVegetarian) setState(() => _vegetarian = null);
+    }).catchError((Object _) {});
   }
 
   @override
@@ -135,15 +167,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
             title: 'Ăn chay',
             subtitle: 'Trợ lý AI chỉ gợi ý món chay',
             trailing: Switch(
-              value: profile?.vegetarian ?? false,
+              value: _vegetarian ?? profile?.vegetarian ?? false,
               thumbIcon: WidgetStateProperty.resolveWith(
                 (s) => s.contains(WidgetState.selected)
                     ? const Icon(Icons.check, color: AppColors.primaryDark)
                     : null,
               ),
               activeTrackColor: AppColors.primaryDark,
-              // Ghi ăn chay làm ở Task 8
-              onChanged: (_) {},
+              // Chưa tải được hồ sơ thì không biết giá trị hiện tại → khoá
+              onChanged: profile == null || failed
+                  ? null
+                  : (v) => _setVegetarian(catalog, v),
             ),
           ),
         ]),

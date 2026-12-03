@@ -224,7 +224,7 @@ void main() {
       expect(find.byType(NavigationBar), findsNothing);
       r.go('/profile/password');
       await t.pumpAndSettle();
-      expect(find.text('Đổi mật khẩu'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Đổi mật khẩu'), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
     });
   });
