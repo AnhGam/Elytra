@@ -1016,9 +1016,6 @@ class _ModeSegments extends StatelessWidget {
               label: 'Cộng đồng',
               selected: community,
               selectedColor: AppColors.primaryContainer,
-              // 3 đoạn: icon chỉ hiện ở đoạn đang chọn cho vừa bề ngang (cong-dong-01)
-              icon: community ? Icons.people : null,
-              iconColor: AppColors.primaryDark,
               padding: const EdgeInsets.fromLTRB(2, 4, 2, 4),
               onTap: () => onChanged(RecipeListMode.community),
             ),
@@ -1028,8 +1025,6 @@ class _ModeSegments extends StatelessWidget {
               label: 'Yêu thích ($favoriteCount)',
               selected: fav,
               selectedColor: AppColors.favoriteContainer,
-              icon: fav ? Icons.favorite : null,
-              iconColor: AppColors.favorite,
               padding: const EdgeInsets.fromLTRB(2, 4, 4, 4),
               onTap: () => onChanged(RecipeListMode.favorites),
             ),
@@ -1047,8 +1042,6 @@ class _Segment extends StatelessWidget {
     required this.selectedColor,
     required this.padding,
     required this.onTap,
-    this.icon,
-    this.iconColor,
   });
 
   final String label;
@@ -1056,8 +1049,6 @@ class _Segment extends StatelessWidget {
   final Color selectedColor;
   final EdgeInsets padding;
   final VoidCallback onTap;
-  final IconData? icon;
-  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1076,29 +1067,19 @@ class _Segment extends StatelessWidget {
               color: selected ? selectedColor : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
             ),
-            // Màn hẹp (360) không vừa "icon + Cộng đồng" thì thu nhỏ nhẹ cả đoạn
-            // thay vì cắt chữ thành "Cộng đ…"
+            // Đoạn đang chọn chỉ đổi nền + chữ đậm, không có icon (khác ảnh
+            // cong-dong-01: 3 đoạn bằng nhau thì icon làm "Yêu thích (n)" tràn nền).
+            // Màn 360 + "Yêu thích (12)" đậm thiếu ~1 px: thu nhỏ (~99%) thay vì cắt "…"
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 16, color: iconColor),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected
-                          ? AppColors.textPrimary
-                          : AppColors.textMuted,
-                    ),
-                  ),
-                ],
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? AppColors.textPrimary : AppColors.textMuted,
+                ),
               ),
             ),
           ),

@@ -37,7 +37,7 @@ List<Map<String, dynamic>> rows(int from, int to, {required int total}) =>
     [for (var i = from; i <= to; i++) row(i, total: total)];
 
 /// Chi tiết món cộng đồng (`created_by` có giá trị).
-RecipeDetail communityDetail(String id) => RecipeDetail(
+RecipeDetail communityDetail(String id, {DateTime? reviewedAt}) => RecipeDetail(
       recipe: Recipe(
         id: id,
         title: 'Món cộng đồng 1',
@@ -55,6 +55,7 @@ RecipeDetail communityDetail(String id) => RecipeDetail(
         fiberG: 0,
         sodiumMg: 0,
         createdBy: 'user-1',
+        reviewedAt: reviewedAt,
       ),
       ingredients: const [],
       steps: const [],
@@ -220,7 +221,7 @@ void main() {
     expect(find.text('Mới duyệt gần đây'), findsNothing);
     community.listGate!.complete();
     await t.pumpAndSettle();
-    expect(find.text('Chưa có món cộng đồng'), findsOneWidget);
+    expect(find.text('Chưa có món nào được chia sẻ'), findsOneWidget);
     expect(
       find.text('Hãy là người đầu tiên chia sẻ công thức. Món được duyệt sẽ hiện ở đây.'),
       findsOneWidget,
@@ -258,13 +259,17 @@ void main() {
   testWidgets('C5 chi tiết: mở từ Cộng đồng có chip + "Đóng góp bởi"; mở từ Tìm kiếm chỉ có chip',
       (t) async {
     community.communityRows = {1: rows(1, 1, total: 1)};
-    recipes.details = {'c1': communityDetail('c1')};
+    // 17:30 UTC 28/11 = 00:30 giờ VN 29/11
+    recipes.details = {
+      'c1': communityDetail('c1', reviewedAt: DateTime.utc(2026, 11, 28, 17, 30)),
+    };
     final r = await pumpCommunity(t);
     await t.tap(find.text('Món cộng đồng 1'));
     await t.pumpAndSettle();
     expect(find.text('Cộng đồng'), findsOneWidget);
     expect(find.text('Đóng góp bởi Lan Anh'), findsOneWidget);
-    expect(find.text('Đăng ngày 29/11'), findsOneWidget);
+    expect(find.text('Được duyệt ngày 29/11'), findsOneWidget);
+    expect(find.textContaining('Đăng ngày'), findsNothing);
 
     // Mở thẳng (như từ Tìm kiếm, không có tác giả): chỉ chip từ created_by
     r.go('/recipes/c1');
@@ -285,5 +290,42 @@ void main() {
     expect(RecipeDetail.fromRow(base('user-1')).recipe.createdBy, 'user-1');
     expect(RecipeDetail.fromRow(base(null)).recipe.createdBy, isNull);
     expect(Recipe.fromSearchRow(const {'id': 'x', 'title': 'Món'}).createdBy, isNull);
+  });
+
+  testWidgets('C8 reviewed_at null (món mẫu / dữ liệu cũ): có "Đóng góp bởi", ẩn dòng ngày',
+      (t) async {
+    community.communityRows = {1: rows(1, 1, total: 1)};
+    recipes.details = {'c1': communityDetail('c1')};
+    await pumpCommunity(t);
+    await t.tap(find.text('Món cộng đồng 1'));
+    await t.pumpAndSettle();
+    expect(find.text('Đóng góp bởi Lan Anh'), findsOneWidget);
+    expect(find.textContaining('Được duyệt ngày'), findsNothing);
+  });
+
+  testWidgets('C9 segment đang chọn không có icon (người / tim)', (t) async {
+    await pumpCommunity(t);
+    final segments = find.ancestor(of: find.text('Tất cả'), matching: find.byType(Row)).first;
+    expect(find.descendant(of: segments, matching: find.byIcon(Icons.people)), findsNothing);
+    await t.tap(find.textContaining('Yêu thích ('));
+    await t.pumpAndSettle();
+    expect(find.descendant(of: segments, matching: find.byIcon(Icons.favorite)), findsNothing);
+    expect(find.descendant(of: segments, matching: find.byIcon(Icons.favorite_border)), findsNothing);
+  });
+
+  test('C10 reviewed_at đọc từ chi tiết (UTC); thiếu hoặc sai kiểu thì null', () {
+    Map<String, dynamic> base(Object? v) => {
+          'id': 'x',
+          'title': 'Món',
+          'reviewed_at': v,
+          'recipe_ingredients': const [],
+          'recipe_allergens': const [],
+        };
+    expect(
+      RecipeDetail.fromRow(base('2026-11-28T17:30:00+00:00')).recipe.reviewedAt,
+      DateTime.utc(2026, 11, 28, 17, 30),
+    );
+    expect(RecipeDetail.fromRow(base(null)).recipe.reviewedAt, isNull);
+    expect(RecipeDetail.fromRow(base(42)).recipe.reviewedAt, isNull);
   });
 }

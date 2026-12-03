@@ -292,8 +292,6 @@ GoRouter buildRouter({
                       },
                       authorName:
                           extra is CommunityRecipe ? extra.authorName : null,
-                      contributedAt:
-                          extra is CommunityRecipe ? extra.submittedAt : null,
                     );
                   },
                 ),

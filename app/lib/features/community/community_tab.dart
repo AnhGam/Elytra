@@ -103,7 +103,7 @@ class _CommunityListState extends State<CommunityList> {
               icon: Icons.people,
               iconColor: AppColors.primaryDark,
               iconBackground: AppColors.primaryContainer,
-              title: 'Chưa có món cộng đồng',
+              title: 'Chưa có món nào được chia sẻ',
               message: 'Hãy là người đầu tiên chia sẻ công thức. Món được duyệt sẽ hiện ở đây.',
             ),
           ],

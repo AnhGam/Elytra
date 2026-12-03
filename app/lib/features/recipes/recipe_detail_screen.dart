@@ -26,7 +26,6 @@ class RecipeDetailScreen extends StatefulWidget {
     required this.id,
     this.initial,
     this.authorName,
-    this.contributedAt,
   });
 
   final String id;
@@ -36,9 +35,6 @@ class RecipeDetailScreen extends StatefulWidget {
 
   /// Tên tác giả khi mở từ danh sách Cộng đồng (dòng "Đóng góp bởi …")
   final String? authorName;
-
-  /// `submitted_at` (UTC) của món cộng đồng, cho dòng "Đăng ngày dd/MM".
-  final DateTime? contributedAt;
 
   @override
   State<RecipeDetailScreen> createState() => _RecipeDetailScreenState();
@@ -198,7 +194,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final author = widget.authorName;
     return [
       if (author != null) ...[
-        ContributorRow(name: author, submittedAt: widget.contributedAt),
+        // Ngày duyệt lấy từ chi tiết (reviewed_at); chưa tải xong thì chưa có dòng ngày
+        ContributorRow(name: author, reviewedAt: _c.detail?.recipe.reviewedAt),
         const SizedBox(height: 16),
       ],
       if (warnings.isNotEmpty) ...[
@@ -631,18 +628,18 @@ String _two(int v) => v.toString().padLeft(2, '0');
 /// "29/11" từ ngày giờ VN.
 String _dayMonth(DateTime vn) => '${_two(vn.day)}/${_two(vn.month)}';
 
-/// "Đóng góp bởi {tên}" + "Đăng ngày dd/MM" (chỉ khi mở từ danh sách Cộng đồng).
+/// "Đóng góp bởi {tên}" + "Được duyệt ngày dd/MM" (chỉ khi mở từ danh sách Cộng đồng).
 class ContributorRow extends StatelessWidget {
-  const ContributorRow({super.key, required this.name, this.submittedAt});
+  const ContributorRow({super.key, required this.name, this.reviewedAt});
 
   final String name;
 
-  /// UTC từ DB; hiện theo ngày giờ VN.
-  final DateTime? submittedAt;
+  /// `reviewed_at` (UTC từ DB), hiện theo ngày giờ VN; null thì ẩn dòng ngày.
+  final DateTime? reviewedAt;
 
   @override
   Widget build(BuildContext context) {
-    final at = submittedAt;
+    final at = reviewedAt;
     return Container(
       padding: const EdgeInsets.only(bottom: 16),
       decoration: const BoxDecoration(
@@ -668,7 +665,7 @@ class ContributorRow extends StatelessWidget {
                 ),
                 if (at != null)
                   Text(
-                    'Đăng ngày ${_dayMonth(at.toUtc().add(const Duration(hours: 7)))}',
+                    'Được duyệt ngày ${_dayMonth(at.toUtc().add(const Duration(hours: 7)))}',
                     style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                   ),
               ],

@@ -97,6 +97,8 @@ Mọi ảnh món trong Figma dùng chung **1 ảnh minh hoạ** (lấy từ Spri
 - **Hàng chip** (lý do từ chối, bộ lọc) cuộn ngang; chip bị cắt ở mép phải là cố ý.
 - **Số liệu dinh dưỡng** của món đóng góp là tạm tính ở app; số chính thức do DB tính khi admin duyệt.
 - **Giới tính ở Sửa thể trạng** (`ca-nhan-03`): ảnh vẽ 3 lựa chọn Nam / Nữ / Khác, nhưng app chỉ làm **Nam / Nữ** cho khớp onboarding và công thức BMR (DB tính mọi giá trị khác `female` theo công thức nam). Hồ sơ cũ có `other` thì không chọn sẵn, bắt chọn lại trước khi lưu.
+- **Segment Tất cả / Cộng đồng / Yêu thích** (`cong-dong-01`): ảnh vẽ icon (người, tim) ở đoạn đang chọn, nhưng app **không có icon**; đoạn đang chọn chỉ đổi nền và chữ đậm. Lý do: 3 đoạn bằng nhau thì "Yêu thích (n)" kèm tim tràn khỏi nền. Màn 360 với "Yêu thích (12)" chữ đậm vẫn thiếu khoảng 1 px nên chữ thu nhỏ khoảng 99% thay vì bị cắt.
+- **Màn trống segment Cộng đồng** (`cong-dong-02`): tiêu đề là "Chưa có món nào được chia sẻ" (ảnh ghi "Chưa có món cộng đồng"); dòng phụ giữ như ảnh.
 - **Lỗi back-end** có màn riêng: `VALIDATION_ERROR` (lỗi theo trường), `RATE_LIMITED` (hết lượt gửi), `RECIPE_CHANGED` (bản đã đổi khi duyệt).
 
 ## Ảnh màn hình

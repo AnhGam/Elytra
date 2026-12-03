@@ -59,6 +59,7 @@ class Recipe {
     this.allergenIds = const {},
     this.condimentAllergenIds = const {},
     this.createdBy,
+    this.reviewedAt,
   });
 
   final String id;
@@ -84,6 +85,10 @@ class Recipe {
   /// `recipes.created_by`: có giá trị = món cộng đồng. Chỉ chi tiết (`fetchDetail`)
   /// đọc được; `search_recipes` không trả cột này.
   final String? createdBy;
+
+  /// `recipes.reviewed_at` (UTC): lúc admin duyệt. Chỉ chi tiết đọc được; null với
+  /// món mẫu / dữ liệu cũ.
+  final DateTime? reviewedAt;
 
   int get totalMinutes => prepMinutes + cookMinutes;
 
@@ -120,6 +125,9 @@ class Recipe {
         allergenIds: allergenIds,
         condimentAllergenIds: condimentAllergenIds,
         createdBy: row['created_by'] is String ? row['created_by'] as String : null,
+        reviewedAt: row['reviewed_at'] is String
+            ? DateTime.tryParse(row['reviewed_at'] as String)?.toUtc()
+            : null,
       );
 }
 
