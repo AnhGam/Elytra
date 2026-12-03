@@ -512,11 +512,6 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
           onTap: () => showAllergenSheet(context),
         ),
       QuickFilterChip(
-        label: 'Từ tủ lạnh',
-        selected: _c.fridge,
-        onTap: _c.toggleFridge,
-      ),
-      QuickFilterChip(
         label: '≤ 500 kcal',
         selected: _c.under500,
         onTap: _c.toggleUnder500,

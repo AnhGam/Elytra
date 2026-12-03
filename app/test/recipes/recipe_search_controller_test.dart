@@ -114,12 +114,7 @@ void main() {
     await catalog.refresh();
     expect(n, greaterThan(0));
   });
-  test('fridge không ảnh hưởng kết quả; nhãn nhóm', () async {
-    repo.recipes = [recipe(id: 'a'), recipe(id: 'b')];
-    await catalog.refresh();
-    ctl.toggleFridge();
-    expect(ctl.fridge, isTrue);
-    expect(ctl.results, hasLength(2));
+  test('nhãn nhóm', () {
     expect(categoryLabel('mon_kho'), 'Món kho');
     expect(categoryLabel('zzz'), 'zzz');
   });

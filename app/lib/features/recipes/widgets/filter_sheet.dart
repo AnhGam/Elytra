@@ -152,14 +152,6 @@ class _FilterSheetState extends State<_FilterSheet> {
                       ),
                   ]),
                 ]),
-                _section(const [
-                  SheetSectionTitle('Nguyên liệu trong tủ lạnh'),
-                  SizedBox(height: 4),
-                  Text(
-                    'Ưu tiên món dùng nhiều nguyên liệu bạn đang có · Sắp có',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  ),
-                ]),
                 _section([_buildAllergenRow()]),
               ],
             ),

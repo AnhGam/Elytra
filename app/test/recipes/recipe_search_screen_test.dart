@@ -70,6 +70,12 @@ void main() {
     expect(find.text('1 món'), findsOneWidget);
   });
 
+  testWidgets('không còn chip "Từ tủ lạnh" (§6.6)', (t) async {
+    await pumpSearch(t);
+    expect(find.text('Từ tủ lạnh'), findsNothing);
+    expect(find.text('≤ 500 kcal'), findsOneWidget);
+  });
+
   testWidgets('chưa khai báo dị ứng → chip "Khai báo dị ứng"', (t) async {
     await pumpSearch(t);
     expect(find.text('Khai báo dị ứng'), findsOneWidget);
