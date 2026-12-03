@@ -66,6 +66,7 @@ Future<GoRouter> pumpTestApp(
     admin: admin,
     initialLocation: initialLocation,
     homeBuilder: homeBuilder ?? (_) => const Text('HOME'),
+    profileRepo: profileRepo ?? FakeProfileRepository(),
     profileBuilder: (_) => ProfileScreen(
       repo: profileRepo ?? FakeProfileRepository(),
       email: () => email,

@@ -284,6 +284,25 @@ void main() {
     expect(find.text('Tối thiểu 8 ký tự'), findsOneWidget);
   });
 
+  testWidgets('V6 đổi mật khẩu thành công: màn bị pop, snackbar ở tab Cá nhân', (t) async {
+    await pumpProfile(t);
+    await t.tap(find.text('Đổi mật khẩu'));
+    await t.pumpAndSettle();
+    for (final k in ['new-password', 'confirm-password']) {
+      await t.enterText(
+        find.descendant(of: find.byKey(Key(k)), matching: find.byType(TextField)),
+        'matkhau-moi',
+      );
+    }
+    await t.pump();
+    await t.tap(find.widgetWithText(FilledButton, 'Đổi mật khẩu'));
+    await t.pumpAndSettle();
+    expect(profiles.calls, [('changePassword', 'matkhau-moi')]);
+    expect(find.widgetWithText(AppBar, 'Đổi mật khẩu'), findsNothing);
+    expect(find.text('Thể trạng & mục tiêu'), findsOneWidget);
+    expect(find.text('Đã đổi mật khẩu'), findsOneWidget);
+  });
+
   testWidgets('P9 Đăng xuất gửi DELETE treo trước signOut', (t) async {
     final order = <String>[];
     final repo = FakeMealLogRepository();

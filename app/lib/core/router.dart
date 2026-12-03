@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -29,6 +31,7 @@ import 'package:elytra/features/onboarding/body_info.dart';
 import 'package:elytra/features/onboarding/body_info_screen.dart';
 import 'package:elytra/features/onboarding/welcome_screen.dart';
 import 'package:elytra/features/profile/change_password_screen.dart';
+import 'package:elytra/features/profile/profile_repository.dart';
 import 'package:elytra/features/profile/edit_body_screen.dart';
 import 'package:elytra/features/profile/profile_screen.dart';
 import 'package:elytra/features/recipes/recipe.dart';
@@ -42,25 +45,56 @@ abstract class AuthGate implements Listenable {
   bool get recovering;
 }
 
-/// Lắng nghe auth để go_router tự chạy lại redirect khi đăng nhập/đăng xuất
+/// Lắng nghe auth để go_router tự chạy lại redirect khi đăng nhập/đăng xuất.
+///
+/// Chỉ báo khi [isLoggedIn] hoặc [recovering] thật sự đổi. Các sự kiện khác
+/// (`userUpdated` sau khi đổi mật khẩu / tên, `tokenRefreshed` mỗi giờ…) bị bỏ
+/// qua: mỗi lần báo, go_router đọc lại vị trí hiện tại và dựng lại màn vừa
+/// `push` (mất State, hoặc dựng lại màn vừa `pop` nếu chưa kịp sang khung hình sau).
 class AuthNotifier extends ChangeNotifier implements AuthGate {
+  /// [events] mặc định `supabase.auth.onAuthStateChange`; [hasSession] mặc định
+  /// đọc `supabase.auth.currentSession` (tiêm để test).
+  AuthNotifier({Stream<AuthState>? events, bool Function()? hasSession})
+      : _hasSession = hasSession ?? (() => supabase.auth.currentSession != null) {
+    _loggedIn = _hasSession();
+    _sub = (events ?? supabase.auth.onAuthStateChange).listen(_onEvent);
+  }
+
+  final bool Function() _hasSession;
+  late bool _loggedIn;
+  late final StreamSubscription<AuthState> _sub;
+
   /// Bật khi người dùng mở app từ link đặt lại mật khẩu (4.6)
   @override
   bool recovering = false;
 
   @override
-  bool get isLoggedIn => supabase.auth.currentSession != null;
+  bool get isLoggedIn => _hasSession();
 
-  AuthNotifier() {
-    supabase.auth.onAuthStateChange.listen((data) {
-      if (data.event == AuthChangeEvent.passwordRecovery) recovering = true;
-      notifyListeners();
-    });
+  void _onEvent(AuthState state) {
+    var changed = false;
+    if (state.event == AuthChangeEvent.passwordRecovery && !recovering) {
+      recovering = true;
+      changed = true;
+    }
+    final loggedIn = _hasSession();
+    if (loggedIn != _loggedIn) {
+      _loggedIn = loggedIn;
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   void finishRecovery() {
+    if (!recovering) return;
     recovering = false;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _sub.cancel();
+    super.dispose();
   }
 }
 
@@ -99,6 +133,7 @@ MealType parseChatMeal(Map<String, String> q, DateTime now) =>
     MealType.values.asNameMap()[q['meal']] ?? mealTypeAt(now);
 
 /// [homeBuilder], [chatBuilder], [profileBuilder]: widget test thay màn thật (không gọi Supabase).
+/// [profileRepo]: repo cho màn Đổi mật khẩu (null = [profileRepo] toàn cục).
 /// [admin] null thì coi như không phải admin (chặn mọi đường `/admin…`).
 GoRouter buildRouter({
   required AuthGate auth,
@@ -106,6 +141,7 @@ GoRouter buildRouter({
   String initialLocation = '/welcome',
   WidgetBuilder? homeBuilder,
   WidgetBuilder? profileBuilder,
+  ProfileRepository? profileRepo,
   Widget Function(BuildContext context, MealType meal)? chatBuilder,
 }) {
   final rootKey = GlobalKey<NavigatorState>();
@@ -272,7 +308,7 @@ GoRouter buildRouter({
                 GoRoute(
                   path: 'password',
                   parentNavigatorKey: rootKey,
-                  builder: (_, _) => const ChangePasswordScreen(),
+                  builder: (_, _) => ChangePasswordScreen(repo: profileRepo),
                 ),
               ],
             ),
