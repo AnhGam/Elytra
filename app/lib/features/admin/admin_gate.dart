@@ -148,6 +148,8 @@ class AdminGate extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // Bỏ kết quả kiểm quyền / đếm về muộn (không ghi vào notifier đã dispose)
+    _generation++;
     _sub?.cancel();
     _lifecycle?.dispose();
     _statusNotifier.dispose();

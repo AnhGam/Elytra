@@ -115,6 +115,18 @@ void main() {
     g.dispose();
   });
 
+  test('G-D dispose trong lúc kiểm quyền: kết quả về muộn bị bỏ, không lỗi', () async {
+    final answer = Completer<bool>();
+    final count = Completer<int>();
+    final g = AdminGate(check: () => answer.future, countPending: () => count.future);
+    final f = g.refresh();
+    g.dispose();
+    answer.complete(true);
+    count.complete(3);
+    await f;
+    expect(g.status, AdminStatus.unknown);
+  });
+
   group('refreshPendingCount', () {
     test('G7b lần kiểm quyền trước lỗi → refreshPendingCount kiểm lại quyền', () async {
       var offline = true;
