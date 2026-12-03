@@ -124,7 +124,22 @@ void main() {
     expect(title.maxLines, 2);
     expect(desc.maxLines, isNull);
     expect(desc.minLines, 2);
-    expect(title.decoration!.hintText, 'Tên bước (tuỳ chọn), vd. Sơ chế');
-    expect(desc.decoration!.hintText, 'Mô tả cách làm (bắt buộc)');
+    // Có chữ: không đặt gợi ý (để ô không chừa chỗ cho gợi ý 2 dòng)
+    expect(title.decoration!.hintText, isNull);
+    await t.enterText(find.byKey(const ValueKey('step-title-0')), '');
+    await t.enterText(find.byKey(const ValueKey('step-desc-0')), '');
+    await t.pump();
+    expect(field(t, 'title', 0).decoration!.hintText, 'Tên bước (tuỳ chọn), vd. Sơ chế');
+    expect(field(t, 'desc', 0).decoration!.hintText, 'Mô tả cách làm (bắt buộc)');
+  });
+
+  testWidgets('E5 mô tả nằm ngay dưới tên bước (không chừa dòng bộ đếm)', (t) async {
+    await pump(t, 1);
+    final title = t.getRect(find.descendant(
+        of: find.byKey(const ValueKey('step-title-0')), matching: find.byType(EditableText)));
+    final desc = t.getRect(find.descendant(
+        of: find.byKey(const ValueKey('step-desc-0')), matching: find.byType(EditableText)));
+    expect(desc.left, title.left);
+    expect(desc.top - title.bottom, lessThanOrEqualTo(4));
   });
 }

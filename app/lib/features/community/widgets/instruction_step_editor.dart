@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/community/community_models.dart';
@@ -247,12 +248,16 @@ class _StepCard extends StatelessWidget {
   final ValueChanged<String> onDescription;
   final VoidCallback onRemove;
 
-  static InputDecoration _bare(String hint) => InputDecoration(
+  // Không dùng maxLength: dù counterText rỗng, InputDecorator vẫn chừa một dòng
+  // bộ đếm (~20 px) dưới ô, đẩy ô mô tả xa ô tên bước.
+  // Gợi ý chỉ đặt khi ô trống: gợi ý dài xuống 2 dòng, InputDecorator luôn chừa
+  // đủ chiều cao cho gợi ý kể cả khi đã có chữ.
+  static InputDecoration _bare(String hint, EdgeInsets padding, String text) => InputDecoration(
         isDense: true,
         border: InputBorder.none,
-        counterText: '',
-        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-        hintText: hint,
+        contentPadding: padding,
+        hintText: text.isEmpty ? hint : null,
+        hintMaxLines: 2,
         hintStyle: const TextStyle(color: AppColors.textMuted),
       );
 
@@ -289,11 +294,13 @@ class _StepCard extends StatelessWidget {
                     enabled: enabled,
                     minLines: 1,
                     maxLines: 2,
-                    maxLength: DraftLimits.stepTitleMax,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(DraftLimits.stepTitleMax),
+                    ],
                     onChanged: onTitle,
                     textInputAction: TextInputAction.next,
                     style: _titleStyle,
-                    decoration: _bare(_titleHint),
+                    decoration: _bare(_titleHint, const EdgeInsets.only(top: 4), title.text),
                   ),
                   if (titleError != null) _Error(titleError!),
                   const SizedBox(height: 4),
@@ -305,10 +312,12 @@ class _StepCard extends StatelessWidget {
                     minLines: 2,
                     maxLines: null,
                     keyboardType: TextInputType.multiline,
-                    maxLength: DraftLimits.stepDescMax,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(DraftLimits.stepDescMax),
+                    ],
                     onChanged: onDescription,
                     style: _descStyle,
-                    decoration: _bare(_descHint),
+                    decoration: _bare(_descHint, const EdgeInsets.only(bottom: 4), description.text),
                   ),
                   if (descError != null) _Error(descError!),
                 ],

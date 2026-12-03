@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:elytra/core/app_dialog.dart';
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/community/community_errors.dart';
 import 'package:elytra/features/community/community_models.dart';
@@ -119,26 +120,13 @@ class _SubmitRecipeScreenState extends State<SubmitRecipeScreen> {
 
   Future<void> _confirmLeave() async {
     if (c.busy) return;
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        surfaceTintColor: AppColors.surface,
-        title: const Text('Bỏ công thức đang soạn?'),
-        content: const Text('Nội dung bạn đã nhập sẽ mất. Ảnh đã tải lên cũng bị xoá.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark),
-            child: const Text('Tiếp tục soạn'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Bỏ'),
-          ),
-        ],
-      ),
+    final discard = await showAppDialog(
+      context,
+      title: 'Bỏ công thức đang soạn?',
+      message: 'Nội dung bạn đã nhập sẽ mất. Ảnh đã tải lên cũng bị xoá.',
+      cancelLabel: 'Tiếp tục soạn',
+      confirmLabel: 'Bỏ',
+      destructive: true,
     );
     if (discard != true || !mounted) return;
     c.discard();
@@ -162,24 +150,12 @@ class _SubmitRecipeScreenState extends State<SubmitRecipeScreen> {
     if (!mounted) return;
     _revealStepError();
     if (c.lastFailure is! RateLimited) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        surfaceTintColor: AppColors.surface,
-        title: const Text('Đã đủ 5 món hôm nay'),
-        content: const Text(
-          'Mỗi ngày bạn gửi được tối đa 5 món mới. Công thức này vẫn được giữ trên màn hình, '
+    await showAppDialog(
+      context,
+      title: 'Đã đủ 5 món hôm nay',
+      message: 'Mỗi ngày bạn gửi được tối đa 5 món mới. Công thức này vẫn được giữ trên màn hình, '
           'quay lại vào ngày mai để gửi nhé. Sửa món cũ không tính lượt.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark),
-            child: const Text('Đã hiểu'),
-          ),
-        ],
-      ),
+      cancelLabel: 'Đã hiểu',
     );
   }
 

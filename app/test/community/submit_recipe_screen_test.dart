@@ -155,6 +155,8 @@ void main() {
     expect(find.text('Bỏ công thức đang soạn?'), findsOneWidget);
     expect(find.text('Nội dung bạn đã nhập sẽ mất. Ảnh đã tải lên cũng bị xoá.'),
         findsOneWidget);
+    // Hộp thoại chung: tiêu đề cỡ 20 (titleLarge)
+    expect(t.widget<Text>(find.text('Bỏ công thức đang soạn?')).style?.fontSize, 20);
 
     await t.tap(find.text('Tiếp tục soạn'));
     await t.pumpAndSettle();
