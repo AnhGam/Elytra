@@ -371,7 +371,8 @@ class SubmitRecipeController extends ChangeNotifier {
     _phase = SubmitPhase.checking;
     _notify();
     while (true) {
-      await store.refresh();
+      // Không dùng lại lần tải đang chạy: nó có thể đã đọc trước khi món được tạo
+      await store.refresh(force: true);
       if (_disposed) return;
       // Đọc được danh sách mới (không phải bản cũ giữ lại sau lỗi)
       if (store.status == MyRecipesStatus.ready && !store.refreshFailed) break;

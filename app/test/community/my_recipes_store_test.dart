@@ -67,6 +67,22 @@ void main() {
     expect(changed, 2);
   });
 
+  test('S2c refresh(force): gửi request mới, kết quả của lần chạy dở về muộn bị bỏ', () async {
+    await store.ensureLoaded(); // lần gọi 1
+    final stale = Completer<void>();
+    repo.myRecipesGateForCall[2] = stale;
+    repo.mineByCall[2] = [mr('p', RecipeStatus.pending)];
+    final f2 = store.refresh(); // lần gọi 2, chạy dở
+    expect(identical(store.refresh(), f2), isTrue); // không force: dùng chung
+    repo.mineByCall[3] = [mr('moi', RecipeStatus.pending), mr('p', RecipeStatus.pending)];
+    await store.refresh(force: true); // lần gọi 3
+    expect(repo.myRecipesCalls, 3);
+    expect(store.ids, {'moi', 'p'});
+    stale.complete();
+    await f2;
+    expect(store.ids, {'moi', 'p'});
+  });
+
   test('S3 đổi user xoá sạch, kết quả muộn của user cũ bị bỏ', () async {
     final c = StreamController<String?>();
     final s = MyRecipesStore(repo: repo, userIdChanges: c.stream);

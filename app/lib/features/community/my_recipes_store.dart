@@ -54,7 +54,18 @@ class MyRecipesStore extends ChangeNotifier {
   }
 
   /// Tải lại; không ném lỗi (lỗi ghi vào [status], giữ [items] cũ).
-  Future<void> refresh() => _flight ?? _load();
+  ///
+  /// Mặc định dùng chung lần tải đang chạy. [force]: luôn gửi request mới và bỏ
+  /// kết quả của lần đang chạy (có thể đã đọc trước một thay đổi vừa xảy ra), dùng
+  /// khi cần chắc chắn đọc danh sách mới nhất (đối chiếu sau lỗi mạng khi gửi món).
+  Future<void> refresh({bool force = false}) {
+    if (!force) return _flight ?? _load();
+    if (_flight != null) {
+      _generation++;
+      _flight = null;
+    }
+    return _load();
+  }
 
   Future<void> _load() {
     final gen = _generation;

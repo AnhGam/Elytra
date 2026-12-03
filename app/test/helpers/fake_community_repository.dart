@@ -42,6 +42,13 @@ class FakeCommunityRepository implements CommunityRepository {
   /// Nếu đặt, `myRecipes` chờ đến khi gate hoàn tất.
   Completer<void>? myRecipesGate;
 
+  /// Dữ liệu `myRecipes` theo số thứ tự lần gọi (từ 1), chụp lúc gọi: lần gọi
+  /// bị [myRecipesGateForCall] giữ lại vẫn trả bản cũ (ưu tiên hơn [mine]/[mineAfter]).
+  final Map<int, List<MyRecipe>> mineByCall = {};
+
+  /// Gate riêng cho từng lần gọi `myRecipes` (theo số thứ tự, từ 1).
+  final Map<int, Completer<void>> myRecipesGateForCall = {};
+
   /// Nếu đặt, `listCommunity` chờ đến khi gate hoàn tất.
   Completer<void>? listGate;
 
@@ -76,10 +83,14 @@ class FakeCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<MyRecipe>> myRecipes() async {
-    myRecipesCalls++;
+    final call = ++myRecipesCalls;
+    final snapshot = mineByCall[call];
     final g = myRecipesGate;
     if (g != null) await g.future;
+    final gc = myRecipesGateForCall[call];
+    if (gc != null) await gc.future;
     _fail('myRecipes');
+    if (snapshot != null) return List.of(snapshot);
     final after = mineAfter;
     return List.of(myRecipesCalls >= 2 && after != null ? after : mine);
   }

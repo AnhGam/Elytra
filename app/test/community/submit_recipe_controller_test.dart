@@ -196,6 +196,39 @@ void main() {
     expect(repo.submitCalls.length, 1);
   });
 
+  test('S7b lỗi mạng khi gửi trong lúc có lần tải Món của tôi chạy dở (bản cũ) → đối chiếu '
+      'đọc danh sách mới, thấy món vừa tạo', () async {
+    final old = mine('old', 'Món khác');
+    final created =
+        MyRecipe(id: 'new', title: 'Trứng chiên cà chua', status: RecipeStatus.pending, kcal: 188);
+    repo.mine = [old];
+    await store.refresh(); // lần gọi 1
+    fill();
+    repo.submitGate = Completer();
+    repo.failOnce['submit'] = const SocketException('x');
+    final f = c.submit();
+    await pumpEventQueue();
+    // Trong lúc chờ gửi: một lần tải khác bắt đầu (lần gọi 2), đọc bản cũ, về muộn
+    final stale = Completer<void>();
+    repo.myRecipesGateForCall[2] = stale;
+    repo.mineByCall[2] = [old];
+    final staleRefresh = store.refresh();
+    // Món thật ra đã được tạo; lần đọc mới thấy nó
+    repo.mine = [created, old];
+    repo.submitGate!.complete();
+    await pumpEventQueue();
+    stale.complete();
+    await f;
+    await staleRefresh;
+    expect(c.phase, SubmitPhase.done);
+    expect(c.recovered, isTrue);
+    expect(c.result!.id, 'new');
+    expect(c.submitError, isNull);
+    expect(repo.submitCalls.length, 1);
+    // Kết quả cũ về muộn không ghi đè danh sách mới
+    expect(store.ids, contains('new'));
+  });
+
   test('S8 lỗi mạng, chỉ có món cũ trùng tên → editing + lỗi "Chưa gửi được…"', () async {
     final old = mine('old', 'Trứng chiên cà chua');
     repo.mine = [old];
