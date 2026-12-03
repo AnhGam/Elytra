@@ -7,11 +7,20 @@ import 'package:elytra/core/app_shell.dart';
 import 'package:elytra/core/edit_window.dart';
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/core/pending_onboarding.dart';
+import 'package:elytra/features/admin/admin_gate.dart';
+import 'package:elytra/features/admin/admin_models.dart';
+import 'package:elytra/features/admin/admin_repository.dart';
+import 'package:elytra/features/admin/admin_screen.dart';
+import 'package:elytra/features/admin/ingredient_form_screen.dart';
+import 'package:elytra/features/admin/review_detail_screen.dart';
 import 'package:elytra/features/auth/login_screen.dart';
 import 'package:elytra/features/auth/profile_gate.dart';
 import 'package:elytra/features/auth/register_screen.dart';
 import 'package:elytra/features/auth/reset_password_screen.dart';
 import 'package:elytra/features/chat/chat_screen.dart';
+import 'package:elytra/features/community/community_models.dart';
+import 'package:elytra/features/community/my_recipes_screen.dart';
+import 'package:elytra/features/community/submit_recipe_screen.dart';
 import 'package:elytra/features/diary/diary_screen.dart';
 import 'package:elytra/features/home/dashboard_screen.dart';
 import 'package:elytra/features/meal_logs/log_meal_screen.dart';
@@ -19,6 +28,8 @@ import 'package:elytra/features/nutrition/result_screen.dart';
 import 'package:elytra/features/onboarding/body_info.dart';
 import 'package:elytra/features/onboarding/body_info_screen.dart';
 import 'package:elytra/features/onboarding/welcome_screen.dart';
+import 'package:elytra/features/profile/change_password_screen.dart';
+import 'package:elytra/features/profile/edit_body_screen.dart';
 import 'package:elytra/features/profile/profile_screen.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/features/recipes/recipe_detail_screen.dart';
@@ -55,6 +66,18 @@ class AuthNotifier extends ChangeNotifier implements AuthGate {
 
 final authNotifier = AuthNotifier();
 
+/// Quyền admin của tài khoản đang đăng nhập; tự kiểm lại khi đổi tài khoản
+final adminGate = AdminGate(
+  check: adminRepo.isAdmin,
+  countPending: () async =>
+      (await adminRepo.pending(page: 1, pageSize: 1)).totalCount,
+  userIdChanges:
+      supabase.auth.onAuthStateChange.map((s) => s.session?.user.id),
+);
+
+/// Đường dẫn thuộc khu Quản trị (`/admin`, `/admin/…`)
+bool isAdminLocation(String loc) => loc == '/admin' || loc.startsWith('/admin/');
+
 /// Màn vào được khi chưa đăng nhập: khai báo thể trạng và xem kết quả trước
 const publicRoutes = {'/welcome', '/onboarding', '/result', '/register', '/login'};
 
@@ -75,11 +98,14 @@ const guestOnlyRoutes = {'/welcome', '/register', '/login'};
 MealType parseChatMeal(Map<String, String> q, DateTime now) =>
     MealType.values.asNameMap()[q['meal']] ?? mealTypeAt(now);
 
-/// [homeBuilder], [chatBuilder]: widget test thay màn thật (không gọi Supabase).
+/// [homeBuilder], [chatBuilder], [profileBuilder]: widget test thay màn thật (không gọi Supabase).
+/// [admin] null thì coi như không phải admin (chặn mọi đường `/admin…`).
 GoRouter buildRouter({
   required AuthGate auth,
+  AdminGate? admin,
   String initialLocation = '/welcome',
   WidgetBuilder? homeBuilder,
+  WidgetBuilder? profileBuilder,
   Widget Function(BuildContext context, MealType meal)? chatBuilder,
 }) {
   final rootKey = GlobalKey<NavigatorState>();
@@ -88,7 +114,7 @@ GoRouter buildRouter({
     initialLocation: initialLocation,
     // Bản debug in log điều hướng (theo dõi hiện tượng tự về Trang chủ trên máy ảo)
     debugLogDiagnostics: kDebugMode,
-    refreshListenable: auth,
+    refreshListenable: Listenable.merge([auth, ?admin]),
     redirect: (context, state) {
       final loggedIn = auth.isLoggedIn;
       final loc = state.matchedLocation;
@@ -102,6 +128,12 @@ GoRouter buildRouter({
       if (loc == '/register' && pendingBodyInfo.value == null) return '/onboarding';
       // /result cần dữ liệu thể trạng; mất dữ liệu (vd. hot restart) thì khai báo lại
       if (loc == '/result' && state.extra is! BodyInfo) return '/onboarding';
+      // Khu Quản trị: quyền thật kiểm trong DB. Đang kiểm (unknown) thì cho qua,
+      // màn admin tự chờ gate; biết chắc không phải admin thì về Cá nhân.
+      if (isAdminLocation(loc) &&
+          (admin == null || admin.status == AdminStatus.notAdmin)) {
+        return '/profile';
+      }
       return null;
     },
     routes: [
@@ -133,6 +165,52 @@ GoRouter buildRouter({
           return chatBuilder?.call(context, meal) ?? ChatScreen(meal: meal);
         },
       ),
+      // Đăng / sửa công thức, Món của tôi, Quản trị: trên root navigator, che thanh tab
+      GoRoute(
+        path: '/community/new',
+        parentNavigatorKey: rootKey,
+        builder: (_, _) => const SubmitRecipeScreen(),
+      ),
+      GoRoute(
+        path: '/community/:id/edit',
+        parentNavigatorKey: rootKey,
+        builder: (_, state) =>
+            SubmitRecipeScreen(editId: state.pathParameters['id']),
+      ),
+      GoRoute(
+        path: '/my-recipes',
+        parentNavigatorKey: rootKey,
+        builder: (_, _) => const MyRecipesScreen(),
+      ),
+      GoRoute(
+        path: '/admin',
+        parentNavigatorKey: rootKey,
+        builder: (_, _) => const AdminScreen(),
+        routes: [
+          GoRoute(
+            path: 'review/:id',
+            parentNavigatorKey: rootKey,
+            builder: (_, state) => ReviewDetailScreen(
+              id: state.pathParameters['id']!,
+              initial: state.extra is PendingRecipe
+                  ? state.extra as PendingRecipe
+                  : null,
+            ),
+          ),
+          // `new` đứng trước `:id` để không bị hiểu là id
+          GoRoute(
+            path: 'ingredients/new',
+            parentNavigatorKey: rootKey,
+            builder: (_, _) => const IngredientFormScreen(),
+          ),
+          GoRoute(
+            path: 'ingredients/:id',
+            parentNavigatorKey: rootKey,
+            builder: (_, state) =>
+                IngredientFormScreen(id: state.pathParameters['id']),
+          ),
+        ],
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AppShell(navigationShell: shell),
         branches: [
@@ -152,17 +230,30 @@ GoRouter buildRouter({
           StatefulShellBranch(routes: [
             GoRoute(
               path: '/recipes',
-              builder: (_, _) => const RecipeSearchScreen(),
+              // `?view=community|favorites` mở sẵn một phân đoạn
+              builder: (_, state) => RecipeSearchScreen(
+                requestedMode:
+                    parseListMode(state.uri.queryParameters['view']),
+              ),
               routes: [
                 // Chi tiết món nằm trên root navigator để che thanh điều hướng
                 GoRoute(
                   path: ':id',
                   parentNavigatorKey: rootKey,
-                  builder: (_, state) => RecipeDetailScreen(
-                    id: state.pathParameters['id']!,
-                    // Mở từ danh sách: hiện ngay phần đầu trong lúc tải chi tiết
-                    initial: state.extra is Recipe ? state.extra as Recipe : null,
-                  ),
+                  builder: (_, state) {
+                    final extra = state.extra;
+                    return RecipeDetailScreen(
+                      id: state.pathParameters['id']!,
+                      // Mở từ danh sách: hiện ngay phần đầu trong lúc tải chi tiết
+                      initial: switch (extra) {
+                        Recipe r => r,
+                        CommunityRecipe c => c.toRecipe(),
+                        _ => null,
+                      },
+                      authorName:
+                          extra is CommunityRecipe ? extra.authorName : null,
+                    );
+                  },
                 ),
               ],
             ),
@@ -170,7 +261,20 @@ GoRouter buildRouter({
           StatefulShellBranch(routes: [
             GoRoute(
               path: '/profile',
-              builder: (_, _) => const ProfileScreen(),
+              builder: (context, _) =>
+                  profileBuilder?.call(context) ?? const ProfileScreen(),
+              routes: [
+                GoRoute(
+                  path: 'body',
+                  parentNavigatorKey: rootKey,
+                  builder: (_, _) => const EditBodyScreen(),
+                ),
+                GoRoute(
+                  path: 'password',
+                  parentNavigatorKey: rootKey,
+                  builder: (_, _) => const ChangePasswordScreen(),
+                ),
+              ],
             ),
           ]),
         ],
@@ -179,4 +283,4 @@ GoRouter buildRouter({
   );
 }
 
-final router = buildRouter(auth: authNotifier);
+final router = buildRouter(auth: authNotifier, admin: adminGate);

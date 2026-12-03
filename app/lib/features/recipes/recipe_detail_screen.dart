@@ -24,12 +24,16 @@ class RecipeDetailScreen extends StatefulWidget {
     super.key,
     required this.id,
     this.initial,
+    this.authorName,
   });
 
   final String id;
 
   /// Món truyền từ danh sách (extra) để hiện ngay phần đầu trong lúc tải
   final Recipe? initial;
+
+  /// Tên tác giả khi mở từ danh sách Cộng đồng (dòng "Đóng góp bởi …")
+  final String? authorName;
 
   @override
   State<RecipeDetailScreen> createState() => _RecipeDetailScreenState();

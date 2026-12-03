@@ -23,12 +23,23 @@ import 'package:elytra/features/recipes/widgets/sort_sheet.dart';
 
 final _kcal = NumberFormat('#,##0', 'vi');
 
-/// Chế độ danh sách của tab Món ăn (segmented "Tất cả | Yêu thích (n)").
-enum RecipeListMode { all, favorites }
+/// Chế độ danh sách của tab Món ăn (segmented "Tất cả | Cộng đồng | Yêu thích (n)").
+enum RecipeListMode { all, community, favorites }
 
-/// Tab Món ăn: tìm theo tên, lọc nhanh, nhóm món, sắp xếp; chế độ Yêu thích
+/// Đọc `?view=` của `/recipes`: `community`, `favorites`; còn lại (kể cả thiếu) là null.
+RecipeListMode? parseListMode(String? v) => switch (v) {
+      'community' => RecipeListMode.community,
+      'favorites' => RecipeListMode.favorites,
+      _ => null,
+    };
+
+/// Tab Món ăn: tìm theo tên, lọc nhanh, nhóm món, sắp xếp; chế độ Cộng đồng, Yêu thích
 class RecipeSearchScreen extends StatefulWidget {
-  const RecipeSearchScreen({super.key});
+  const RecipeSearchScreen({super.key, this.requestedMode});
+
+  /// Segment cần mở (từ `/recipes?view=`). Áp một lần rồi xoá `?view=` khỏi địa chỉ,
+  /// để lần sau mở lại cùng segment vẫn có hiệu lực và đổi tab không bị ép segment.
+  final RecipeListMode? requestedMode;
 
   @override
   State<RecipeSearchScreen> createState() => _RecipeSearchScreenState();
@@ -47,12 +58,12 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   // Kết quả tra món yêu thích theo id; id đã có kết quả thì không tra lại
   final Map<String, LookupResult> _resolved = {};
   final Set<String> _resolving = {};
-  // Mỗi chế độ giữ từ khóa riêng; [_otherText] là chữ của chế độ đang ẩn
+  // Tất cả và Yêu thích giữ từ khóa riêng; Cộng đồng không có ô tìm
   String _favQuery = '';
-  String _otherText = '';
 
   RecipeSearchController get _c => _controller!;
   bool get _isFav => _mode == RecipeListMode.favorites;
+  bool get _isCommunity => _mode == RecipeListMode.community;
 
   @override
   void initState() {
@@ -70,6 +81,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
       // Tải sẵn món yêu thích để tim trên thẻ món hiện đúng
       unawaited(_favs?.ensureLoaded());
     });
+    _applyRequestedMode();
   }
 
   @override
@@ -99,7 +111,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   void _applyQuery(String v) {
     if (_isFav) {
       setState(() => _favQuery = v);
-    } else {
+    } else if (!_isCommunity) {
       _c.setQuery(v);
     }
   }
@@ -117,7 +129,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   void _onSubmitted(String v) {
     _setQueryNow(v);
     // Tìm gần đây chỉ ghi cho chế độ Tất cả
-    if (!_isFav) _c.submitQuery();
+    if (_mode == RecipeListMode.all) _c.submitQuery();
     _focus.unfocus();
   }
 
@@ -126,15 +138,38 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     _debounce?.cancel();
     _focus.unfocus();
     final current = _text.text;
-    if (_isFav) {
-      _favQuery = current;
-    } else {
-      _c.setQuery(current);
+    switch (_mode) {
+      case RecipeListMode.favorites:
+        _favQuery = current;
+      case RecipeListMode.all:
+        _c.setQuery(current);
+      case RecipeListMode.community:
+        break;
     }
-    _text.text = _otherText;
-    _otherText = current;
+    _text.text = switch (m) {
+      RecipeListMode.favorites => _favQuery,
+      RecipeListMode.all => _c.query,
+      RecipeListMode.community => '',
+    };
     setState(() => _mode = m);
     _resolveMissing();
+  }
+
+  /// Áp segment do địa chỉ yêu cầu rồi xoá `?view=` (xem [RecipeSearchScreen.requestedMode]).
+  void _applyRequestedMode() {
+    final m = widget.requestedMode;
+    if (m == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _setMode(m);
+      GoRouter.maybeOf(context)?.go('/recipes');
+    });
+  }
+
+  @override
+  void didUpdateWidget(RecipeSearchScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.requestedMode != old.requestedMode) _applyRequestedMode();
   }
 
   void _onFavoritesChanged() {
@@ -274,6 +309,9 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
                     ? TextFieldTapRegion(child: _buildSuggestions())
                     : _isFav
                     ? _buildFavorites()
+                    : _isCommunity
+                    // Thân segment Cộng đồng làm ở Task 9
+                    ? const Center(child: Text('Cộng đồng'))
                     : _buildBody(),
               ),
             ],
@@ -958,7 +996,7 @@ class _ModeSegments extends StatelessWidget {
           Expanded(
             child: _Segment(
               label: 'Tất cả',
-              selected: !fav,
+              selected: mode == RecipeListMode.all,
               selectedColor: AppColors.surface,
               padding: const EdgeInsets.fromLTRB(4, 4, 2, 4),
               onTap: () => onChanged(RecipeListMode.all),

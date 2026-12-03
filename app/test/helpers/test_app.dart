@@ -1,6 +1,8 @@
 import 'package:elytra/core/router.dart';
+import 'package:elytra/features/admin/admin_gate.dart';
 import 'package:elytra/features/chat/chat_repository.dart';
 import 'package:elytra/features/chat/chat_screen.dart';
+import 'package:elytra/features/community/my_recipes_store.dart';
 import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
@@ -12,6 +14,7 @@ import 'package:go_router/go_router.dart';
 
 import 'fake_chat_history.dart';
 import 'fake_chat_repository.dart';
+import 'fake_community_repository.dart';
 import 'fake_favorites_repository.dart';
 import 'fake_meal_log_repository.dart';
 
@@ -28,9 +31,10 @@ class FakeAuth extends ChangeNotifier implements AuthGate {
 
 /// Dựng app với router thật, catalog riêng và trang chủ giả (không gọi Supabase).
 /// [store] null thì dùng store mới trên [FakeMealLogRepository], không hẹn giờ 0h.
-/// [homeBuilder] null thì trang chủ là chữ 'HOME'.
+/// [homeBuilder] null thì trang chủ là chữ 'HOME'; tab Cá nhân là chữ 'PROFILE'.
 /// Màn `/chat` dùng repo và lịch sử giả (ngân sách bữa báo mất mạng);
 /// [chatHistory] để dựng sẵn phiên cũ.
+/// [admin] null thì router coi như không phải admin; [myRecipes] null thì dùng store trên repo giả.
 Future<GoRouter> pumpTestApp(
   WidgetTester t, {
   required AuthGate auth,
@@ -38,6 +42,8 @@ Future<GoRouter> pumpTestApp(
   DiaryStore? store,
   FavoritesStore? favorites,
   FakeChatHistory? chatHistory,
+  AdminGate? admin,
+  MyRecipesStore? myRecipes,
   String initialLocation = '/recipes',
   WidgetBuilder? homeBuilder,
 }) async {
@@ -46,10 +52,14 @@ Future<GoRouter> pumpTestApp(
   if (store == null) addTearDown(diary.dispose);
   final favs = favorites ?? FavoritesStore(repo: FakeFavoritesRepository());
   if (favorites == null) addTearDown(favs.dispose);
+  final mine = myRecipes ?? MyRecipesStore(repo: FakeCommunityRepository());
+  if (myRecipes == null) addTearDown(mine.dispose);
   final router = buildRouter(
     auth: auth,
+    admin: admin,
     initialLocation: initialLocation,
     homeBuilder: homeBuilder ?? (_) => const Text('HOME'),
+    profileBuilder: (_) => const Text('PROFILE'),
     chatBuilder: (_, meal) => ChatScreen(
       meal: meal,
       repo: FakeChatRepository()..budgetError = const ChatOffline(),
@@ -61,13 +71,20 @@ Future<GoRouter> pumpTestApp(
   addTearDown(router.dispose);
   await t.pumpWidget(MaterialApp.router(
     routerConfig: router,
-    builder: (context, child) => FavoritesScope(
-      store: favs,
-      child: DiaryScope(
-        store: diary,
-        child: RecipeScope(catalog: catalog, child: child!),
-      ),
-    ),
+    builder: (context, child) {
+      Widget tree = MyRecipesScope(
+        store: mine,
+        child: FavoritesScope(
+          store: favs,
+          child: DiaryScope(
+            store: diary,
+            child: RecipeScope(catalog: catalog, child: child!),
+          ),
+        ),
+      );
+      if (admin != null) tree = AdminScope(gate: admin, child: tree);
+      return tree;
+    },
   ));
   return router;
 }

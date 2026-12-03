@@ -760,13 +760,13 @@ test('S5 VALIDATION_ERROR hint=servings → step 0, errors[servings]', () async 
 test('S6 bấm 2 lần chỉ 1 request', () async {
   repo.submitGate = Completer();
   unawaited(c.submit()); unawaited(c.submit());
-  expect(repo.submitCalls, 1);
+  expect(repo.submitCalls.length, 1);
 });
 test('S7 lỗi mạng khi tạo mới, có id mới cùng tên → done (không gửi lại)', () async {
   store.items = [old]; repo.failOnce['submit'] = const SocketException('x');
   repo.mineAfter = [newSameTitle, old];
   await c.submit();
-  expect(c.phase, SubmitPhase.done); expect(repo.submitCalls, 1);
+  expect(c.phase, SubmitPhase.done); expect(repo.submitCalls.length, 1);
 });
 test('S8 lỗi mạng, chỉ có món cũ trùng tên → editing + lỗi "Chưa gửi được…"', () async { /* … */ });
 test('S9 INGREDIENT_NOT_FOUND: kiểm lại, đánh dấu dòng, về bước 2, khoá gửi', () async {
@@ -786,6 +786,7 @@ testWidgets('W5 nút icon có Semantics (ensureSemantics)', (t) async { /* xoá 
 
 - [ ] **Step 2: Chạy `flutter test test/community/`**: FAIL.
 - [ ] **Step 3: `flutter pub add image_picker`**, rồi cài đặt theo §6.2. Ở Android không cần xin quyền (Photo Picker); chụp ảnh cần `<uses-feature android:name="android.hardware.camera" android:required="false"/>` trong manifest nếu plugin yêu cầu.
+- [ ] **Ghi chú (sau Task 1–5):** `RecipeDraft.copyWith` không đặt lại được giá trị nullable về null. Thêm cách xoá rõ ràng: `RecipeDraft withoutImage()` (xoá `imageUrl`) và tương tự cho trường nullable khác cần xoá (vd. `category`), hoặc đổi `copyWith` sang sentinel. Có test cho `removeImage()` → `draft.imageUrl == null`. `FakeCommunityRepository.submitCalls`, `deleteCalls`, `deleteImageCalls` là danh sách: test dùng `.length`.
 - [ ] **Step 4: Chạy `flutter test`**: PASS. `flutter analyze` sạch.
 - [ ] **Step 5: Commit**: `feat(community): submit recipe form with image upload`
 
@@ -822,6 +823,7 @@ testWidgets('M6 trống: "Đóng góp món đầu tiên" → /community/new', (t
 
 - [ ] **Step 2: Chạy `flutter test test/community/my_recipes_screen_test.dart`**: FAIL.
 - [ ] **Step 3: Cài đặt** theo §6.3. Ngày hiện "dd/MM" theo giờ VN.
+- [ ] **Ghi chú (sau Task 1–5):** `MyRecipesStore.refresh()` lỗi khi đã có danh sách thì giữ danh sách cũ: `status` vẫn `ready`, thêm cờ `bool refreshFailed` (xoá khi lần tải sau thành công). Màn hiện snackbar "Không tải lại được. Thử lại sau"; chỉ hiện khung lỗi `mon-cua-toi-04` khi chưa có dữ liệu. Thêm test cho store (refresh lỗi sau ready → items giữ, `refreshFailed` true) và cho màn (snackbar, danh sách vẫn hiện).
 - [ ] **Step 4: Chạy `flutter test`**: PASS. `flutter analyze` sạch.
 - [ ] **Step 5: Commit**: `feat(community): my recipes screen with edit, resubmit and delete`
 
@@ -863,7 +865,7 @@ testWidgets('R1 sheet từ chối: < 5 ký tự thì khoá; chip ghép vào ô; 
   expect(find.text('abcd; Không phải món ăn'), findsOneWidget);
 });
 testWidgets('R2 hàng chờ: chip "Gửi lại" và "AI: 2 cảnh báo"; trống', (t) async { /* … */ });
-testWidgets('R3 duyệt: hộp thoại xác nhận → review(approve: true, submittedAtRaw nguyên văn) → pop Reviewed → snackbar, món mất khỏi hàng chờ, catalog.refresh được gọi', (t) async { /* … */ });
+testWidgets('R3 duyệt: hộp thoại xác nhận → review(approve: true, submittedAtRaw nguyên văn, reason: null) → pop Reviewed → snackbar, món mất khỏi hàng chờ, catalog.refresh được gọi', (t) async { /* … */ });
 testWidgets('R4 RECIPE_CHANGED: banner, đọc lại chi tiết, lần Duyệt sau gửi submitted_at mới', (t) async {
   admin.failOnce['review'] = RecipeChanged();
   admin.details['r1'] = detailWithSubmittedAt('2026-12-01T05:00:00.5+00:00');
@@ -877,6 +879,7 @@ testWidgets('R7 có reject_reason thì hiện khối "Lý do lần trước"; de
 
 - [ ] **Step 2: Chạy `flutter test test/admin/`**: FAIL.
 - [ ] **Step 3: Cài đặt** theo §6.4.1–6.4.2. Duyệt thành công thì gọi `RecipeScope.of(context).refresh()` (không await).
+- [ ] **Ghi chú (sau Task 1–5):** bấm Duyệt thì gọi `review(..., approve: true, reason: null)`, không gửi lý do. Test R3 kiểm `reviewCalls.last.reason == null`.
 - [ ] **Step 4: Chạy `flutter test`**: PASS. `flutter analyze` sạch.
 - [ ] **Step 5: Commit**: `feat(admin): review queue, review detail, approve and reject`
 
