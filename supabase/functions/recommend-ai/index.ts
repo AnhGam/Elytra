@@ -1,17 +1,21 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { classifyIntent, decideDish, type Intent, rankByDecision, type RecipeCandidate } from "../_shared/decision.ts";
+import { type DishRef, dishPhrase, isNegated, matchDishTitle, normVi, ordinalIndex, shouldReportNotFound, similarTitles } from "../_shared/dish_match.ts";
 import {
   askChat,
   BUDGET_NOTES,
   fallbackHowToCook,
   fallbackNutrition,
   fallbackRecommend,
+  GEMINI_CHAT_TIMEOUT_MS,
   MEAL_NAMES_VI,
   omniConfigFromEnv,
   OUT_OF_SCOPE_MESSAGE,
   type RecipeDetail,
+  timeoutFromEnv,
 } from "./chat.ts";
+import { BUDGET_NOTE_KEYWORDS, kcalNumbers, kcalNumbersValid, mentionsSwap, missingNames, normalizeMarkdown, viDecimals } from "./reply_guard.ts";
 
 // Sprint 6 (Tuần 9-10): Trợ lý dinh dưỡng. Một endpoint, 5 việc (xem docs/api-contract.md mục 3):
 //   accepted_recipe_id         → "Ăn món này": log_meal (cùng logic POST /meal-logs)
@@ -19,7 +23,7 @@ import {
 //                                → Gemini Decision 1 chọn món → Gemini chat giải thích
 //   intent = how_to_cook       → bước nấu + nguyên liệu từ DB → Gemini chat diễn đạt lại
 //   intent = nutrition         → số liệu dinh dưỡng + dị ứng từ DB → Gemini chat diễn đạt lại
-//   không gửi intent, có message → Gemini Decision 1 phân loại câu (thêm out_of_scope)
+//   không gửi intent, có message → Gemini Decision 1 phân loại câu (thêm out_of_scope) + tìm món theo tên trong câu
 // Mọi số liệu/món đều từ DB; AI lỗi → thứ tự SQL / câu mẫu, vẫn trả 200.
 // Món nhận/từ chối + xác suất lưu vào chat_messages để sau này hiệu chỉnh ngưỡng / tự train mô hình.
 // Giới hạn: 30 lượt/giờ/user + trần chung 600/giờ (consume_ai_quota), chỉ trừ khi thật sự gọi Gemini; vượt user → 429, vượt trần chung → câu mẫu.
@@ -110,6 +114,18 @@ async function loadRecipe(supabase: SupabaseClient, id: string): Promise<RecipeD
   };
 }
 
+// Tên mọi món user đọc được (RLS: món đã duyệt + món của chính user), đọc theo trang vì PostgREST trả tối đa 1000 dòng/lần
+async function loadDishRefs(supabase: SupabaseClient): Promise<DishRef[]> {
+  const out: DishRef[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from("recipes").select("id, title").order("id").range(from, from + 999);
+    if (error || !data?.length) break;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
 Deno.serve(async (req: Request) => {
   // Mốc thời gian (ms, cộng dồn từ lúc nhận request) để đo chỗ chậm; ghi vào metadata tin nhắn trợ lý
   const t0 = performance.now();
@@ -163,6 +179,7 @@ Deno.serve(async (req: Request) => {
   if (rawMessage.length > 500) return fail("VALIDATION_ERROR", "message tối đa 500 ký tự", "message");
   const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
   const omni = omniConfigFromEnv((name) => Deno.env.get(name));
+  const geminiTimeoutMs = timeoutFromEnv(Deno.env.get("GEMINI_CHAT_TIMEOUT_MS"), GEMINI_CHAT_TIMEOUT_MS);
   // Hạn mức AI: chỉ trừ lượt khi request THẬT SỰ sắp gọi Gemini (lỗi 400/404, goal_reached, "Ăn món này" không bị trừ),
   // tối đa 1 lượt/request. Vượt trần chung cả app → không gọi Gemini, trả lời bằng thứ tự SQL + câu mẫu.
   let aiKey: string | null = null;
@@ -213,15 +230,16 @@ Deno.serve(async (req: Request) => {
     mark("session");
     return id;
   })().catch((e) => { console.error("Lỗi phiên chat:", e); return undefined; });
-  // Ghi lần lượt: cùng 1 lệnh insert thì các dòng trùng created_at, lịch sử chat mất thứ tự
+  // Ghi cả lượt bằng 1 lệnh, created_at cách nhau 1 ms: user/assistant luôn liền nhau kể cả khi nhiều request cùng phiên chạy song song
   // deno-lint-ignore no-explicit-any
   const saveMessages = async (...rows: any[]) => {
     const sessionId = await sessionReady;
     if (!sessionId) return;
-    for (const r of rows) {
-      const { error } = await service.from("chat_messages").insert({ session_id: sessionId, user_id: user.id, ...r });
-      if (error) console.error("Không lưu được chat_messages:", error); // lịch sử thiếu lượt nhưng vẫn trả lời người dùng
-    }
+    const base = Date.now();
+    const { error } = await service.from("chat_messages").insert(
+      rows.map((r, i) => ({ session_id: sessionId, user_id: user.id, created_at: new Date(base + i).toISOString(), ...r })),
+    );
+    if (error) console.error("Không lưu được chat_messages:", error); // lịch sử thiếu lượt nhưng vẫn trả lời người dùng
   };
 
   // 4. "Ăn món này": ghi nhật ký qua log_meal + lưu lượt nhận món
@@ -238,22 +256,54 @@ Deno.serve(async (req: Request) => {
       { role: "user", content: "Ăn món này", metadata: { intent: "accept", accepted_recipe_id: payload.accepted_recipe_id, meal_type: mealType } },
       { role: "assistant", content: message, metadata: { logged_item_id: logged.item.id, replayed: logged.replayed } },
     );
-    return json({ session_id: await sessionReady, intent: "accept", status: "logged", message, logged: logged.item, budget: logged.budget });
+    return json({ session_id: await sessionReady, intent: "accept", status: "logged", message, logged: logged.item, replayed: logged.replayed, budget: logged.budget });
   }
 
   // 5. Xác định ý định: app gửi intent (bấm chip) hoặc mô hình quyết định phân loại câu gõ tự do
   let intent: Intent = (payload.intent as Intent) ?? "recommend";
+  let namesDish: number | null = null; // xác suất câu có nêu tên 1 món cụ thể (mô hình quyết định)
   if (!payload.intent && rawMessage && geminiApiKey) {
     const blocked = await aiGate();
     if (blocked) return blocked;
-    if (aiKey) intent = await classifyIntent(aiKey, rawMessage);
+    if (aiKey) ({ intent, names_dish: namesDish } = await classifyIntent(aiKey, rawMessage));
+    mark("classify");
   }
   const userMessage = rawMessage || (intent === "how_to_cook" ? "Nấu món này thế nào?"
     : intent === "nutrition" ? "Món này dinh dưỡng thế nào?" : `Gợi ý bữa ${MEAL_NAMES_VI[mealType]}`);
 
-  // Hỏi về món: món app gửi, không thì món đứng đầu lượt gợi ý gần nhất của phiên
+  // shortcut: đọc toàn bộ tên món mỗi lần (47 món); > ~5000 món thì chuyển sang tìm bằng SQL
+  let cachedDishes: DishRef[] | null = null;
+  const getDishes = async () => (cachedDishes ??= await loadDishRefs(supabase));
+
+  // Hỏi về món: món app gửi → món có tên nằm trong câu → món thứ tự gợi ý (C-19) → (câu nêu tên món mà không có trong DB: báo chưa có) → món đầu lượt gợi ý gần nhất
   let recipeId = payload.recipe_id;
-  if ((intent === "how_to_cook" || intent === "nutrition") && !recipeId) {
+  let notFound: { phrase: string | null; similar: DishRef[] } | null = null;
+  if ((intent === "how_to_cook" || intent === "nutrition") && !recipeId && rawMessage) {
+    const dishes = await getDishes();
+    const hit = matchDishTitle(rawMessage, dishes);
+    if (hit) recipeId = hit.id;
+    else {
+      const idx = ordinalIndex(rawMessage);
+      if (idx !== null) {
+        const sessionId = await sessionReady;
+        if (sessionId) {
+          const { data } = await supabase.from("chat_messages").select("suggested_recipe_ids")
+            .eq("session_id", sessionId).eq("role", "assistant").neq("suggested_recipe_ids", "{}")
+            .order("created_at", { ascending: false }).limit(1).maybeSingle();
+          recipeId = data?.suggested_recipe_ids?.[idx];
+        }
+      }
+      if (!recipeId) {
+        const phrase = dishPhrase(rawMessage);
+        const similar = phrase ? similarTitles(phrase, dishes) : [];
+        if (shouldReportNotFound(phrase, namesDish, similar.length)) {
+          notFound = { phrase, similar };
+        }
+      }
+    }
+    mark("match_dish");
+  }
+  if ((intent === "how_to_cook" || intent === "nutrition") && !recipeId && !notFound) {
     const sessionId = await sessionReady;
     if (sessionId) {
       const { data } = await supabase.from("chat_messages").select("suggested_recipe_ids")
@@ -262,9 +312,22 @@ Deno.serve(async (req: Request) => {
       recipeId = data?.suggested_recipe_ids?.[0];
     }
   }
-  if ((intent === "how_to_cook" || intent === "nutrition") && !recipeId) {
+  if ((intent === "how_to_cook" || intent === "nutrition") && !recipeId && !notFound) {
     if (payload.intent) return fail("VALIDATION_ERROR", "Cần recipe_id để hỏi về món", "recipe_id");
     intent = "recommend"; // câu gõ tự do nhưng chưa có món nào để hỏi → gợi ý món
+  }
+
+  // Câu nêu tên món mà Elytra chưa có: không trả công thức món khác
+  if (notFound) {
+    const name = notFound.phrase ? `**${notFound.phrase}**` : "bạn hỏi";
+    const message = notFound.similar.length
+      ? `Mình chưa rõ bạn hỏi món nào (${name}). Elytra có các món gần giống:\n${notFound.similar.map((d) => `• **${d.title}**`).join("\n")}\nBạn gõ đúng tên món để mình hướng dẫn nhé.`
+      : `Elytra chưa có công thức món ${name}. Bạn bấm **Gợi ý món** để xem các món Elytra có nhé.`;
+    await saveMessages(
+      { role: "user", content: userMessage, metadata: { intent, recipe_id: null } },
+      { role: "assistant", content: message, metadata: { intent, recipe_id: null, dish_not_found: true, fallback: false, similar_recipe_ids: notFound.similar.map((d) => d.id), timings_ms: timings } },
+    );
+    return json({ session_id: await sessionReady, intent, status: "answered", message, recipe: null, fallback: false });
   }
 
   if (intent === "out_of_scope") {
@@ -284,18 +347,30 @@ Deno.serve(async (req: Request) => {
     if (blocked) return blocked;
     const facts = intent === "how_to_cook" ? fallbackHowToCook(recipe) : fallbackNutrition(recipe);
     const task = intent === "how_to_cook"
-      ? "Hướng dẫn nấu món dưới đây theo từng bước, ngắn gọn, dễ làm theo. CHỈ dùng nguyên liệu và các bước có trong dữ liệu, không thêm bước hay nguyên liệu, không đổi định lượng."
-      : "Giải thích thông tin dinh dưỡng của món dưới đây và món này hợp với người đang ăn kiêng hay không. CHỈ dùng số liệu có trong dữ liệu, không tự tính hay thêm số liệu khác.";
+      ? "Hướng dẫn nấu món dưới đây theo từng bước, ngắn gọn, dễ làm theo. CHỈ dùng nguyên liệu và các bước có trong dữ liệu, không thêm bước hay nguyên liệu, không đổi định lượng. Bước nào kết thúc bằng \"...\" là dữ liệu bị cắt: KHÔNG tự viết tiếp bước đó, chỉ nhắc người dùng xem video hướng dẫn (nếu dữ liệu có link video)."
+      : "Giải thích thông tin dinh dưỡng của món dưới đây và món này hợp với người đang ăn kiêng hay không. CHỈ dùng số liệu có trong dữ liệu, không tự tính hay thêm số liệu khác. Phải nêu đủ mọi chất gây dị ứng có trong dữ liệu.";
     const chat = aiKey
-      ? await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra, trả lời bằng tiếng Việt, tối đa 3 đoạn. Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #.\n${task}\n\nDữ liệu món:\n${facts}`, userMessage)
-      : { text: "", error: aiBusy ? "ai_busy" : "no key", model: null };
+      ? await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra, trả lời bằng tiếng Việt, tối đa 3 đoạn. Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #.\n${task}\n\nDữ liệu món:\n${facts}`, userMessage, fetch, geminiTimeoutMs)
+      : { text: "", error: aiBusy ? "ai_busy" : "no key", model: null, latency_ms: {} };
     mark("chat");
-    const reply = chat.text;
+    let reply = chat.text;
+    let chatErr = chat.error;
+    if (reply) {
+      reply = viDecimals(normalizeMarkdown(reply));
+      if (intent === "nutrition") {
+        if (!kcalNumbersValid(reply, [recipe.calories_per_serving])) {
+          chatErr = `invalid_numbers: ${kcalNumbers(reply).join(",")}`;
+          reply = "";
+        } else if (missingNames(reply, recipe.allergens).length > 0) {
+          reply += `\n• **Chất gây dị ứng:** ${recipe.allergens.join(", ")}`;
+        }
+      }
+    }
     const message = reply || facts;
     mark("before_save");
     await saveMessages(
       { role: "user", content: userMessage, metadata: { intent, recipe_id: recipeId } },
-      { role: "assistant", content: message, metadata: { intent, recipe_id: recipeId, fallback: !reply, chat_error: chat.error, chat_model: chat.model, timings_ms: timings } },
+      { role: "assistant", content: message, metadata: { intent, recipe_id: recipeId, fallback: !reply, chat_error: chatErr, chat_model: chat.model, chat_latency_ms: chat.latency_ms, timings_ms: timings } },
     );
     return json({ session_id: await sessionReady, intent, status: "answered", message, recipe, fallback: !reply });
   }
@@ -343,6 +418,19 @@ Deno.serve(async (req: Request) => {
   mark("sql_candidates");
   if (rpcErr) return fromDbError(rpcErr);
   const sqlList: RecipeCandidate[] = candidates || [];
+  const hitName = intent === "recommend" && rawMessage ? matchDishTitle(rawMessage, await getDishes()) : null;
+  const named = hitName && !isNegated(rawMessage, hitName.title) ? hitName : null; // "không muốn ăn X" → không ưu tiên X
+  if (named && !sqlList.some((r) => r.id === named.id) && !rejectedRecipeIds.includes(named.id)) {
+    const { data: more } = await supabase.rpc("recommend_dishes_for_user", {
+      p_uid: user.id,
+      p_meal_type: mealType,
+      p_target_calories: targetCal,
+      p_exclude_recipe_ids: rejectedRecipeIds,
+      p_limit: 50,
+    });
+    const found = (more as RecipeCandidate[] | null)?.find((r) => r.id === named.id);
+    if (found) sqlList.push(found);
+  }
 
   // Mô hình quyết định chọn món. Chỉ gửi dữ liệu cần để chọn, không gửi cân nặng/tuổi
   if (sqlList.length > 0) {
@@ -364,27 +452,60 @@ Deno.serve(async (req: Request) => {
     }, sqlList, mealType);
     mark("decision_model");
   }
-  const recipeList = rankByDecision(sqlList, probs);
+  let recipeList = rankByDecision(sqlList, probs);
+  // Người dùng gõ đúng tên 1 món hợp lệ (qua lọc SQL: dị ứng, calo, ăn chay) → món đó đứng đầu
+  if (named) {
+    const idx = recipeList.findIndex((r) => r.id === named.id);
+    if (idx > 0) recipeList = [recipeList[idx], ...recipeList.slice(0, idx), ...recipeList.slice(idx + 1)];
+  }
 
   // Gemini chat chỉ viết lời giải thích cho món đã chọn
   let reply = "";
   let chatError: string | null = aiKey ? null : (aiBusy ? "ai_busy" : "no key");
   let chatModel: string | null = null;
+  let chatLatency: { omni?: number; gemini?: number } | null = null;
   if (aiKey && recipeList.length > 0) {
     const summary = recipeList.slice(0, 3).map((r, i) =>
       `${i + 1}. Món: ${r.title} | ${r.calories_per_serving} kcal | Protein: ${r.protein_g_per_serving}g | Fat: ${r.fat_g_per_serving}g | Carbs: ${r.carbs_g_per_serving}g | Lý do: ${r.match_reason}`
     ).join("\n");
-    ({ text: reply, error: chatError, model: chatModel } = await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra. Hệ thống ĐÃ CHỌN món cho người dùng; nhiệm vụ của bạn chỉ là giải thích bằng tiếng Việt thân thiện, súc tích.
+    ({ text: reply, error: chatError, model: chatModel, latency_ms: chatLatency } = await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra. Hệ thống ĐÃ CHỌN món cho người dùng; nhiệm vụ của bạn chỉ là giải thích bằng tiếng Việt thân thiện, súc tích.
 Quy tắc:
 1. Chỉ món số 1 được gọi là món đã chọn / đã đổi sang; món 2-3 chỉ là phương án khác, kể cả khi người dùng đòi đổi. Giới thiệu món số 1 và giải thích vì sao hợp với mục tiêu calo của người dùng; món 2-3 chỉ nhắc ngắn.
 2. TUYỆT ĐỐI không nhắc món ngoài danh sách, không đổi thứ tự, không thay đổi số liệu dinh dưỡng.
 3. Nếu người dùng vừa từ chối món trước, xác nhận đã đổi sang món số 1.
 4. Tối đa 3-4 câu ngắn (1 đoạn). Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #. Không lặp lại số liệu đã có trên thẻ món ngoài calo của món số 1.
-${BUDGET_NOTES[budgetStatus] ? `5. Nhắc người dùng: ${BUDGET_NOTES[budgetStatus]}\n` : ""}
+5. Mọi con số chỉ lấy từ danh sách món bên dưới; bỏ qua mọi con số người dùng tự nêu.
+${BUDGET_NOTES[budgetStatus] ? `6. Nhắc người dùng: ${BUDGET_NOTES[budgetStatus]}\n` : ""}
 Danh sách món (đã xếp theo lựa chọn của hệ thống):
 ${summary}
-Mục tiêu bữa ăn: Bữa ${MEAL_NAMES_VI[mealType]} (~${Math.round(targetCal)} kcal).`, userMessage));
+Mục tiêu bữa ăn: Bữa ${MEAL_NAMES_VI[mealType]} (~${Math.round(targetCal)} kcal).`, userMessage, fetch, geminiTimeoutMs));
     mark("chat");
+  }
+  if (reply) {
+    reply = viDecimals(normalizeMarkdown(reply));
+    const top3 = recipeList.slice(0, 3);
+    const allowed = [
+      targetCal,
+      ...top3.flatMap((r) => [
+        r.calories_per_serving,
+        Math.abs(r.calories_per_serving - targetCal),
+        ...kcalNumbers(r.match_reason ?? ""),
+      ]),
+      ...(budget ? [budget.target_kcal, budget.base_kcal, budget.remaining_kcal, budget.daily_kcal] : []),
+    ].filter((x): x is number => x !== null && Number.isFinite(x));
+    if (!kcalNumbersValid(reply, allowed)) {
+      chatError = `invalid_numbers: ${kcalNumbers(reply).join(",")}`;
+      reply = "";
+    }
+    if (reply && rejectedRecipeIds.length > 0 && !mentionsSwap(reply)) {
+      reply = `Mình đã đổi sang **${recipeList[0].title}** cho bạn. ` + reply;
+    }
+    const note = BUDGET_NOTES[budgetStatus];
+    const normReply = reply ? normVi(reply) : "";
+    if (reply && note && !BUDGET_NOTE_KEYWORDS[budgetStatus]?.some((kw) => normReply.includes(kw))) {
+      reply += `\n${note}`;
+    }
+    if (reply) reply = normalizeMarkdown(reply); // câu chèn thêm có thể đứng trước "•" của AI
   }
   const isFallback = !reply;
   const message = reply || fallbackRecommend(mealType, targetCal, recipeList, rejectedRecipeIds.length > 0, budgetStatus);
@@ -402,6 +523,7 @@ Mục tiêu bữa ăn: Bữa ${MEAL_NAMES_VI[mealType]} (~${Math.round(targetCal
         fallback: isFallback,
         chat_error: chatError,
         chat_model: chatModel,
+        chat_latency_ms: chatLatency,
         meal_type: mealType,
         budget_status: budgetStatus,
         decision_mode: probs ? "model" : "sql",

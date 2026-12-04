@@ -206,11 +206,16 @@ Trường có giá trị `null` được coi như không gửi (vd `'session_id'
 
 `message` trả về là **Markdown** (in đậm, gạch đầu dòng): app cần hiển thị dạng Markdown.
 
+Server chuẩn hóa câu AI trước khi trả: gạch đầu dòng "• " đầu dòng, chỉ in đậm "**", số thập phân dấu phẩy; câu trả lời dinh dưỡng luôn nêu đủ dị ứng.
+
 ### 2.3 Phân loại câu gõ tự do
 
 Khi không có `intent` mà có `message`, Gemini Decision 1 phân loại câu thành `recommend` / `how_to_cook` / `nutrition` / `out_of_scope`.
 
-- Hỏi cách nấu / dinh dưỡng mà không gửi `recipe_id` → server lấy **món đứng đầu lượt gợi ý gần nhất** trong phiên. Phiên chưa có gợi ý nào → coi như `recommend`.
+- Hỏi cách nấu / dinh dưỡng mà không gửi `recipe_id` → server tìm món có **tên nằm trong câu** (bỏ dấu, không phân biệt hoa thường, tên dài nhất thắng). Câu không nêu tên món ("món này", "nấu sao") → **món đứng đầu lượt gợi ý gần nhất** trong phiên. Phiên chưa có gợi ý nào → coi như `recommend`.
+- `"món thứ 2"` / `"món số 3"` → món thứ tự đó của lượt gợi ý gần nhất.
+- Câu gợi ý nêu đúng tên 1 món hợp lệ (qua lọc dị ứng, calo, ăn chay) → món đó đứng đầu `suggested_recipes`.
+- Câu nêu tên món mà Elytra chưa có → `status: "answered"`, `recipe: null`, `message` báo chưa có công thức (kèm tối đa 3 món tên gần giống nếu có). Không bao giờ trả công thức món khác.
 - `out_of_scope` (câu không liên quan ăn uống, mô hình chắc ≥ 0,7) → từ chối lịch sự, không có món.
 - Mô hình lỗi → coi như `recommend`.
 
@@ -295,10 +300,10 @@ Mọi response đều có `session_id`, `intent`, `status`, `message`. Phần c�
 
 ```json
 { "session_id": "…", "intent": "accept", "status": "logged", "message": "Đã ghi **Bún riêu cua đồng** (442 kcal) vào bữa trưa.",
-  "logged": { /* MealLogItem, mục 3 */ }, "budget": { /* Budget, mục 3 */ } }
+  "logged": { /* MealLogItem, mục 3 */ }, "replayed": false, "budget": { /* Budget, mục 3 */ } }
 ```
 
-App dùng `budget` để cập nhật Dashboard, không cần gọi lại `GET /meal-logs`.
+`replayed` là `true` khi gửi lại cùng `client_request_id`, không ghi thêm. App dùng `budget` để cập nhật Dashboard, không cần gọi lại `GET /meal-logs`.
 
 ### 2.6 Lỗi riêng
 
@@ -569,14 +574,16 @@ final favs = await supabase.from('user_favorite_recipes').select('recipe_id, cre
 
 | Lượt | `metadata` của lượt assistant |
 | --- | --- |
-| Gợi ý món | `{ intent, fallback, chat_error, chat_model, meal_type, budget_status, decision_mode, decision_probabilities: { recipe_id: xác suất } }` |
+| Gợi ý món | `{ intent, fallback, chat_error, chat_model, chat_latency_ms, meal_type, budget_status, decision_mode, decision_probabilities: { recipe_id: xác suất } }` |
 | `goal_reached` | `{ intent, meal_type, budget_status }` |
-| Cách nấu / dinh dưỡng | `{ intent, recipe_id, fallback, chat_error, chat_model }` |
+| Cách nấu / dinh dưỡng | `{ intent, recipe_id, fallback, chat_error, chat_model, chat_latency_ms }` |
+| Món chưa có trong Elytra | `{ intent, recipe_id: null, dish_not_found: true, fallback: false, similar_recipe_ids }` |
 | Ngoài phạm vi | `{ intent }` |
 | Ăn món này | `{ logged_item_id, replayed }` (lượt user: `{ intent: "accept", accepted_recipe_id, meal_type }`) |
 
-`chat_error` (chỉ để theo dõi, app không cần đọc): lý do Gemini chat không trả lời khi `fallback = true`, vd `"timeout"`, `"HTTP 503: … high demand …"` (Google quá tải), `"HTTP 429: …"` (hết hạn mức), `"no key"`, `"ai_busy"` (vượt trần chung).
+`chat_error` (chỉ để theo dõi, app không cần đọc): lý do Gemini chat không trả lời khi `fallback = true`, vd `"timeout"`, `"HTTP 503: … high demand …"` (Google quá tải), `"HTTP 429: …"` (hết hạn mức), `"no key"`, `"ai_busy"` (vượt trần chung), `"invalid_numbers: …"` (AI viết số kcal không có trong dữ liệu → server dùng câu mẫu).
 `chat_model` (chỉ để theo dõi): model đã viết câu trả lời — `"omniroute/<model>"` (qua OmniRoute), `"gemini-flash-lite-latest"` (Gemini trực tiếp), `null` (câu mẫu).
+`chat_latency_ms` (chỉ để theo dõi): thời gian (ms) chờ từng nguồn AI, vd `{ "omni": 1820 }` hoặc `{ "omni": 5003, "gemini": 2410 }`; thiếu khóa = không gọi nguồn đó.
 - App chỉ **đọc** và **xóa phiên** của mình; không thêm / sửa / xóa từng tin nhắn (bị RLS chặn). "Xóa lịch sử chat" xóa mọi phiên theo `user_id` (RLS cho phép), không xóa từng phiên lẻ. Chỉ `/recommend-ai` ghi (bằng quyền server, sau khi xác thực user), để dữ liệu nhận/từ chối món dùng hiệu chỉnh mô hình không bị sửa.
 
 ```dart
@@ -712,7 +719,7 @@ Ràng buộc `admin_save_ingredient` (`VALIDATION_ERROR`, `hint` = trường): t
 ## 8. Quyết định đã chốt
 
 1. **Khoảng hợp lệ của thể trạng:** tuổi 18–100; chiều cao 50–250 cm; cân nặng 20–300 kg (DB cho phép tuổi từ 10, app và API chặn dưới 18 vì công thức Mifflin-St Jeor xây trên người 19–78 tuổi).
-2. **AI không bao giờ làm hỏng luồng:** Gemini Decision 1 timeout 3 s → thứ tự SQL; Gemini chat timeout 6,5 s → câu mẫu. Không có mã lỗi nào cho AI lỗi.
+2. **AI không bao giờ làm hỏng luồng:** Gemini Decision 1 timeout 3 s → thứ tự SQL; AI viết câu trả lời: OmniRoute chờ 3,5 s → Gemini chờ 9,5 s → câu mẫu. Không có mã lỗi nào cho AI lỗi.
 3. **Danh sách món từ chối:** app giữ trong phiên và gửi `rejected_recipe_ids` mỗi lượt; server lưu thêm vào `chat_messages.rejected_recipe_ids`.
 4. **Phân trang:** `p_page` (từ 1) + `p_page_size`, kèm `total_count` (đếm bằng window function, 1 lần quét).
 5. **Mô hình quyết định:** Gemini Decision 1 (gói miễn phí AI Studio). Không dùng Jev qua OpenRouter (trả phí).
