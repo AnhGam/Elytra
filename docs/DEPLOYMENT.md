@@ -14,6 +14,8 @@
 | `OMNIROUTE_URL` | Không | URL công khai của OmniRoute (Tailscale Funnel, dạng `https://<máy>.<tailnet>.ts.net`). Thiếu → chat gọi thẳng Gemini |
 | `OMNIROUTE_API_KEY` | Không | Key riêng cho Elytra trong OmniRoute (chỉ 1 tài khoản, chỉ model chat, có giới hạn lượt/ngày, `no_log`) |
 | `OMNIROUTE_MODEL` | Không | Mặc định `agy/gemini-3-flash` (đo 23/11/2026: ~2 s/câu; họ 3.8 mất 14–25 s, quá giờ chờ 5 s) |
+| `GEMINI_CHAT_TIMEOUT_MS` | Không | Mức chờ Gemini viết câu trả lời (ms), mặc định 9500 (p95 đo 05/12/2026), kẹp 1000–30000 |
+| `OMNIROUTE_TIMEOUT_MS` | Không | Mức chờ OmniRoute (ms), mặc định 3500 (p95 đo 05/12/2026), kẹp 1000–30000 |
 | `SUPABASE_URL` | Không cần đặt | Supabase tự cấp cho Edge Function |
 | `SUPABASE_ANON_KEY` | Không cần đặt | Supabase tự cấp cho Edge Function |
 | `SUPABASE_SERVICE_ROLE_KEY` | Không cần đặt | Supabase tự cấp cho Edge Function |

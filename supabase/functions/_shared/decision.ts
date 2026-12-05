@@ -31,7 +31,7 @@ export async function decide(
   input: string,
   questions: Record<string, unknown>,
   fetchFn: typeof fetch,
-): Promise<Record<string, { probabilities?: Record<string, number> }> | null> {
+): Promise<Record<string, { probabilities?: Record<string, number>; noul?: number }> | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3000);
   try {
@@ -98,9 +98,13 @@ export function rankByDecision(candidates: RecipeCandidate[], probs: Record<stri
 
 export type Intent = "recommend" | "how_to_cook" | "nutrition" | "out_of_scope";
 
-// Phân loại câu gõ tự do. Lỗi → "recommend" (an toàn: vẫn gợi ý món).
-// out_of_scope chỉ khi chắc ≥ 0,7, tránh từ chối nhầm câu hỏi về ăn uống.
-export async function classifyIntent(apiKey: string, message: string, fetchFn: typeof fetch = fetch): Promise<Intent> {
+// Phân loại câu gõ tự do, kèm xác suất câu có nêu tên một món cụ thể (dùng để không trả nhầm món).
+// Lỗi → "recommend" (an toàn: vẫn gợi ý món). out_of_scope chỉ khi chắc ≥ 0,7, tránh từ chối nhầm câu hỏi về ăn uống.
+export async function classifyIntent(
+  apiKey: string,
+  message: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ intent: Intent; names_dish: number | null }> {
   const answers = await decide(apiKey, message, {
     intent: {
       type: "choice",
@@ -112,10 +116,16 @@ export async function classifyIntent(apiKey: string, message: string, fetchFn: t
         recommend: "Wants a dish suggestion, another dish, or says what they feel like eating.",
       },
     },
+    names_dish: {
+      type: "noul",
+      instructions: "Does the message name a specific dish (for example 'phở bò' or 'gà kho gừng'), rather than only referring to 'this dish' or no dish at all?",
+    },
   }, fetchFn);
   const p = answers?.intent?.probabilities;
-  if (!p || !Object.keys(p).length) return "recommend";
+  if (!p || !Object.keys(p).length) return { intent: "recommend", names_dish: null };
+  const rawNoul = answers?.names_dish?.noul;
+  const names_dish = typeof rawNoul === "number" ? rawNoul : null;
   const best = (Object.keys(p) as Intent[]).reduce((a, b) => (p[b] > p[a] ? b : a));
-  if (best === "out_of_scope" && p.out_of_scope < 0.7) return "recommend";
-  return best;
+  if (best === "out_of_scope" && p.out_of_scope < 0.7) return { intent: "recommend", names_dish };
+  return { intent: best, names_dish };
 }

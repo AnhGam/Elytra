@@ -4,6 +4,17 @@ import { GEMINI_API, type RecipeCandidate } from "../_shared/decision.ts";
 
 export const CHAT_MODEL = "gemini-flash-lite-latest";
 
+// Mức chờ = p95 thời gian trả lời làm tròn lên 0,5 s, đo 300 lượt production 05/12/2026 (docs/report/ai-latency-2026-12-05.md):
+// Gemini p95 9,0 s (mức cũ 6,5 s cắt 21 % lượt), OmniRoute p95 3,1 s. Đổi tạm qua GEMINI_CHAT_TIMEOUT_MS / OMNIROUTE_TIMEOUT_MS.
+export const GEMINI_CHAT_TIMEOUT_MS = 9500;
+export const OMNI_TIMEOUT_MS = 3500;
+
+// Đọc mức chờ (ms) từ biến môi trường, kẹp trong [1000; 30000]; thiếu / sai → mặc định
+export function timeoutFromEnv(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.min(30000, Math.max(1000, Math.round(n))) : fallback;
+}
+
 export const MEAL_NAMES_VI: Record<string, string> = { breakfast: "sáng", lunch: "trưa", dinner: "tối", snack: "phụ" };
 
 export async function askGemini(
@@ -11,9 +22,10 @@ export async function askGemini(
   systemPrompt: string,
   userMessage: string,
   fetchFn: typeof fetch = fetch,
+  timeoutMs = GEMINI_CHAT_TIMEOUT_MS,
 ): Promise<{ text: string; error: string | null }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6500);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchFn(`${GEMINI_API}/models/${CHAT_MODEL}:generateContent`, {
       method: "POST",
@@ -46,7 +58,7 @@ export async function askGemini(
 
 // OmniRoute (gateway OpenAI-compatible trên máy nhóm, mở ra ngoài bằng Tailscale Funnel): model mạnh hơn, không chịu hạn mức free tier.
 // shortcut: chỉ chạy khi máy nhóm bật (cấu hình demo), máy tắt → askChat tự chuyển sang Gemini trực tiếp.
-export type OmniConfig = { url: string; key: string; model: string };
+export type OmniConfig = { url: string; key: string; model: string; timeoutMs: number };
 
 export const OMNI_DEFAULT_MODEL = "agy/gemini-3-flash";
 
@@ -54,7 +66,12 @@ export function omniConfigFromEnv(get: (name: string) => string | undefined): Om
   const url = get("OMNIROUTE_URL")?.trim().replace(/\/+$/, "");
   const key = get("OMNIROUTE_API_KEY")?.trim();
   if (!url || !key) return null;
-  return { url, key, model: get("OMNIROUTE_MODEL")?.trim() || OMNI_DEFAULT_MODEL };
+  return {
+    url,
+    key,
+    model: get("OMNIROUTE_MODEL")?.trim() || OMNI_DEFAULT_MODEL,
+    timeoutMs: timeoutFromEnv(get("OMNIROUTE_TIMEOUT_MS"), OMNI_TIMEOUT_MS),
+  };
 }
 
 export async function askOmni(
@@ -64,7 +81,7 @@ export async function askOmni(
   fetchFn: typeof fetch = fetch,
 ): Promise<{ text: string; error: string | null }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), omni.timeoutMs);
   try {
     const res = await fetchFn(`${omni.url}/v1/chat/completions`, {
       method: "POST",
@@ -103,11 +120,15 @@ export async function askChat(
   systemPrompt: string,
   userMessage: string,
   fetchFn: typeof fetch = fetch,
-): Promise<{ text: string; error: string | null; model: string | null }> {
+  geminiTimeoutMs = GEMINI_CHAT_TIMEOUT_MS,
+): Promise<{ text: string; error: string | null; model: string | null; latency_ms: { omni?: number; gemini?: number } }> {
+  const latency_ms: { omni?: number; gemini?: number } = {};
   let omniError: string | null = null;
   if (omni && Date.now() >= omniDownUntil) {
+    const t = Date.now();
     const r = await askOmni(omni, systemPrompt, userMessage, fetchFn);
-    if (r.text) { omniFailStreak = 0; return { text: r.text, error: null, model: `omniroute/${omni.model}` }; }
+    latency_ms.omni = Date.now() - t;
+    if (r.text) { omniFailStreak = 0; return { text: r.text, error: null, model: `omniroute/${omni.model}`, latency_ms }; }
     omniError = r.error;
     // Chỉ lỗi đường truyền mới tạm bỏ qua; lỗi HTTP / trả rỗng là OmniRoute vẫn chạy → lượt sau thử lại
     if (omniError === "timeout" || !/^(HTTP |empty)/.test(String(omniError))) {
@@ -119,10 +140,12 @@ export async function askChat(
     console.warn("OmniRoute lỗi, chuyển sang Gemini trực tiếp:", omniError);
   }
   if (omni && omniError === null && Date.now() < omniDownUntil) omniError = "skipped (cooldown)";
-  const g = await askGemini(apiKey, systemPrompt, userMessage, fetchFn);
+  const t = Date.now();
+  const g = await askGemini(apiKey, systemPrompt, userMessage, fetchFn, geminiTimeoutMs);
+  latency_ms.gemini = Date.now() - t;
   const error = omniError ? `omniroute: ${omniError}` : null;
-  if (g.text) return { text: g.text, error, model: CHAT_MODEL };
-  return { text: "", error: error ? `${error}; gemini: ${g.error}` : g.error, model: null };
+  if (g.text) return { text: g.text, error, model: CHAT_MODEL, latency_ms };
+  return { text: "", error: error ? `${error}; gemini: ${g.error}` : g.error, model: null, latency_ms };
 }
 
 // Dòng nhắc khi calo bữa đã bị chặn ngưỡng (meal_calorie_budget)

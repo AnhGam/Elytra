@@ -2,7 +2,9 @@
 // Chạy: node supabase/scripts/test_recommend_ai_unit.mjs   (Node ≥ 23 chạy thẳng .ts)
 import assert from "node:assert/strict";
 import { classifyIntent, decideDish, rankByDecision } from "../functions/_shared/decision.ts";
-import { askChat, askGemini, askOmni, fallbackHowToCook, fallbackNutrition, fallbackRecommend, omniConfigFromEnv, resetOmniCooldown } from "../functions/recommend-ai/chat.ts";
+import { dishPhrase, matchDishTitle, normVi, ordinalIndex, shouldReportNotFound, similarTitles, isNegated } from "../functions/_shared/dish_match.ts";
+import { askChat, askGemini, askOmni, fallbackHowToCook, fallbackNutrition, fallbackRecommend, omniConfigFromEnv, resetOmniCooldown, timeoutFromEnv } from "../functions/recommend-ai/chat.ts";
+import { kcalNumbers, kcalNumbersValid, mentionsSwap, missingNames, normalizeMarkdown, viDecimals } from "../functions/recommend-ai/reply_guard.ts";
 
 const dish = (id, title, kcal) => ({ id, title, slug: id, category: "mon_man", image_url: null, servings: 1,
   prep_time_minutes: 10, cook_time_minutes: 20, calories_per_serving: kcal, protein_g_per_serving: 30,
@@ -45,15 +47,88 @@ await decideDish("KEY", {}, many, "lunch", async (_u, init) => { sent = JSON.par
 assert.equal(Object.keys(sent.questions.dish.criteria).length, 10);
 
 // 4. Phân loại câu gõ tự do
-const intentOf = (p) => ok({ answers: { intent: { probabilities: p } } });
-assert.equal(await classifyIntent("KEY", "nấu sao", intentOf({ how_to_cook: 0.8, nutrition: 0.1, recommend: 0.05, out_of_scope: 0.05 })), "how_to_cook");
-assert.equal(await classifyIntent("KEY", "bao nhiêu calo", intentOf({ how_to_cook: 0.1, nutrition: 0.7, recommend: 0.1, out_of_scope: 0.1 })), "nutrition");
-assert.equal(await classifyIntent("KEY", "thời tiết?", intentOf({ how_to_cook: 0, nutrition: 0, recommend: 0.1, out_of_scope: 0.9 })), "out_of_scope");
-assert.equal(await classifyIntent("KEY", "hmm", intentOf({ how_to_cook: 0.1, nutrition: 0.1, recommend: 0.2, out_of_scope: 0.6 })), "recommend",
+const intentOf = (p, namesDish) => ok({ answers: { intent: { probabilities: p }, ...(namesDish !== undefined ? { names_dish: { noul: namesDish } } : {}) } });
+assert.equal((await classifyIntent("KEY", "nấu sao", intentOf({ how_to_cook: 0.8, nutrition: 0.1, recommend: 0.05, out_of_scope: 0.05 }))).intent, "how_to_cook");
+assert.equal((await classifyIntent("KEY", "bao nhiêu calo", intentOf({ how_to_cook: 0.1, nutrition: 0.7, recommend: 0.1, out_of_scope: 0.1 }))).intent, "nutrition");
+assert.equal((await classifyIntent("KEY", "thời tiết?", intentOf({ how_to_cook: 0, nutrition: 0, recommend: 0.1, out_of_scope: 0.9 }))).intent, "out_of_scope");
+assert.equal((await classifyIntent("KEY", "hmm", intentOf({ how_to_cook: 0.1, nutrition: 0.1, recommend: 0.2, out_of_scope: 0.6 }))).intent, "recommend",
   "out_of_scope < 0,7 → vẫn gợi ý, tránh từ chối nhầm");
-assert.equal(await classifyIntent("KEY", "x", http(500)), "recommend", "lỗi → gợi ý món");
-assert.equal(await classifyIntent("KEY", "x", boom), "recommend");
-assert.equal(await classifyIntent("KEY", "x", intentOf({})), "recommend", "probabilities rỗng không ném lỗi");
+assert.deepEqual(await classifyIntent("KEY", "x", http(500)), { intent: "recommend", names_dish: null }, "lỗi → gợi ý món");
+assert.deepEqual(await classifyIntent("KEY", "x", boom), { intent: "recommend", names_dish: null });
+assert.deepEqual(await classifyIntent("KEY", "x", intentOf({})), { intent: "recommend", names_dish: null }, "probabilities rỗng không ném lỗi");
+let intentReq;
+const classified = await classifyIntent("KEY", "Cách làm phở bò", async (_u, init) => {
+  intentReq = JSON.parse(init.body);
+  return intentOf({ how_to_cook: 0.8, nutrition: 0.1, recommend: 0.05, out_of_scope: 0.05 }, 0.9)();
+});
+assert.deepEqual(classified, { intent: "how_to_cook", names_dish: 0.9 });
+assert.equal(intentReq.questions.names_dish.type, "noul");
+assert.equal((await classifyIntent("KEY", "nấu sao", intentOf({ how_to_cook: 0.8, nutrition: 0.1, recommend: 0.05, out_of_scope: 0.05 }))).names_dish, null);
+
+// 4b. Tìm món theo tên trong câu
+const D = [
+  "Gà kho măng tươi", "Gà kho sả", "Cá kho măng", "Bún riêu cua đồng", "Bún riêu cua đồng hải sản",
+  "Lẩu Thái", "Sườn chay rim mặn ngọt", "Sườn non kho tiêu", "Thịt ba chỉ kho tiêu",
+  "Bò lúc lắc khoai tây", "Mì xào bò", "Mắm kho", "Cá nục kho nước mía",
+].map((title, i) => ({ id: `d${i}`, title }));
+assert.equal(matchDishTitle("Cho tôi cách làm món Gà kho măng tươi đi.", D)?.title, "Gà kho măng tươi");
+assert.equal(matchDishTitle("cach lam ga kho mang tuoi", D)?.title, "Gà kho măng tươi");
+assert.equal(matchDishTitle("GÀ KHO MĂNG TƯƠI nấu sao", D)?.title, "Gà kho măng tươi");
+assert.equal(matchDishTitle("Bún riêu cua đồng hải sản nấu thế nào?", D)?.title, "Bún riêu cua đồng hải sản");
+assert.equal(matchDishTitle("Bún riêu cua đồng nấu thế nào?", D)?.title, "Bún riêu cua đồng");
+assert.equal(matchDishTitle("Lẩu Thái bao nhiêu calo?", D)?.title, "Lẩu Thái");
+assert.equal(matchDishTitle("Món sườn non kho tiêu làm sao?", D)?.title, "Sườn non kho tiêu");
+assert.equal(matchDishTitle("Cách làm Gà kho sả và Cá kho măng", D)?.title, "Cá kho măng");
+assert.equal(matchDishTitle("Nấu món này thế nào?", D)?.title, undefined);
+assert.equal(matchDishTitle("gà kho nấu sao", D)?.title, undefined);
+assert.equal(matchDishTitle("cá nục kho nước mía", D)?.title, "Cá nục kho nước mía");
+assert.equal(matchDishTitle("gà kho sảa", D)?.title, undefined);
+for (const q of [
+  "Nấu món này thế nào?", "Món đó bao nhiêu calo?", "Nấu mất bao lâu?",
+  "Có nhiều đạm không?", "Món này cần nguyên liệu gì?", "Món này có hợp người ăn kiêng không?",
+]) assert.equal(dishPhrase(q), null, q);
+assert.equal(dishPhrase("Cách làm phở bò"), "phở bò");
+assert.equal(dishPhrase("Bò bít tết nấu sao"), "bò bít tết");
+assert.equal(dishPhrase("gà kho nấu sao"), "gà kho");
+assert.deepEqual(similarTitles("gà kho", D).map((d) => d.title), ["Gà kho sả", "Gà kho măng tươi"]);
+assert.equal(similarTitles("gà kho măn tươi", D)[0]?.title, "Gà kho măng tươi");
+assert.deepEqual(similarTitles("phở bò", D), []);
+assert.deepEqual(similarTitles("bò bít tết", D), []);
+assert.equal(normVi("Đuôi heo hầm"), "duoi heo ham");
+assert.equal(shouldReportNotFound("bà bầu", 0.1), false);
+assert.equal(shouldReportNotFound("bà bầu", null), true);
+assert.equal(shouldReportNotFound("phở bò", 0.9), true);
+assert.equal(shouldReportNotFound(null, 0.9), false);
+assert.equal(shouldReportNotFound("phở", null), false);
+assert.equal(shouldReportNotFound("gà kho", 0.1, 2), true, "cụm khớp gần tên món có thật → liệt kê món gần giống");
+assert.equal(shouldReportNotFound("cơm", 0.1, 1), false, "1 từ khớp tên món (Cơm chiên) không đủ");
+assert.equal(shouldReportNotFound("bà bầu", 0.1, 0), false);
+assert.equal(isNegated("Tôi không muốn ăn Lẩu Thái", "Lẩu Thái"), true);
+assert.equal(isNegated("Trừ lẩu thái ra, món gì cũng được", "Lẩu Thái"), true);
+assert.equal(isNegated("Tôi muốn ăn Lẩu Thái", "Lẩu Thái"), false);
+assert.equal(isNegated("Không biết ăn gì, chắc là Lẩu Thái đi", "Lẩu Thái"), false, "phủ định ở xa (> 4 từ) không tính");
+assert.equal(ordinalIndex("Món thứ 2 nấu sao?"), 1);
+assert.equal(ordinalIndex("món số 3 bao nhiêu calo"), 2);
+assert.equal(ordinalIndex("Món thứ hai"), 1);
+assert.equal(ordinalIndex("món đầu tiên"), 0);
+assert.equal(ordinalIndex("Nấu món này thế nào?"), null);
+
+// 4c. Chỉnh câu AI (reply_guard)
+assert.equal(normalizeMarkdown("Chào bạn. • Món A ngon. • Món B"), "Chào bạn.\n• Món A ngon.\n• Món B");
+assert.equal(normalizeMarkdown("- a\n* b"), "• a\n• b");
+assert.equal(normalizeMarkdown("### Tiêu đề\nx"), "**Tiêu đề**\nx");
+assert.equal(normalizeMarkdown("món *Gà kho sả* ngon"), "món **Gà kho sả** ngon");
+assert.equal(normalizeMarkdown("**giữ nguyên**"), "**giữ nguyên**");
+assert.equal(normalizeMarkdown("__x__"), "**x**");
+assert.equal(viDecimals("195.9 kcal, 2.5 muỗng, 1.000 kcal, https://youtu.be/a.b1"), "195,9 kcal, 2,5 muỗng, 1.000 kcal, https://youtu.be/a.b1");
+assert.deepEqual(kcalNumbers("705.9 kcal, 1.234 kcal, 1.234,5 kcal, 10kcal"), [705.9, 1234, 1234.5, 10]);
+assert.equal(kcalNumbersValid("lệch 10 kcal so với 700 kcal", [705.9, 700]), false);
+assert.equal(kcalNumbersValid("705,9 kcal", [705.9]), true);
+assert.equal(kcalNumbersValid("không có số", [1]), true);
+assert.deepEqual(missingNames("Có đậu nành", ["Đậu nành", "Gluten"]), ["Gluten"]);
+assert.equal(mentionsSwap("Mình đã đổi sang món A"), true);
+assert.equal(mentionsSwap("Món A rất ngon"), false);
+assert.equal(mentionsSwap("Nếu bạn đói, bạn thấy món A ngon"), false, "đói / thấy không phải đổi / thay");
 
 // 5. Gemini chat: lỗi 429 / mạng / trả rỗng → "" (người gọi dùng câu mẫu)
 assert.deepEqual(await askGemini("KEY", "sys", "hi", ok({ candidates: [{ content: { parts: [{ text: " Chào bạn " }] } }] })), { text: "Chào bạn", error: null });
@@ -67,10 +142,16 @@ assert.equal((await askGemini("KEY", "sys", "hi", async (_u, { signal }) => {
 
 // 5b. OmniRoute → Gemini → câu mẫu
 resetOmniCooldown();
-const omni = { url: "https://omni.test", key: "OK", model: "m1" };
+const omni = { url: "https://omni.test", key: "OK", model: "m1", timeoutMs: 5000 };
 const env = { OMNIROUTE_URL: " https://omni.test/ ", OMNIROUTE_API_KEY: "OK" };
-assert.deepEqual(omniConfigFromEnv((n) => env[n]), { url: "https://omni.test", key: "OK", model: "agy/gemini-3-flash" });
+assert.deepEqual(omniConfigFromEnv((n) => env[n]), { url: "https://omni.test", key: "OK", model: "agy/gemini-3-flash", timeoutMs: 3500 });
+assert.equal(omniConfigFromEnv((n) => ({ ...env, OMNIROUTE_TIMEOUT_MS: "8000" })[n])?.timeoutMs, 8000);
 assert.equal(omniConfigFromEnv(() => undefined), null, "thiếu biến → không dùng OmniRoute");
+assert.equal(timeoutFromEnv(undefined, 6500), 6500);
+assert.equal(timeoutFromEnv("abc", 6500), 6500);
+assert.equal(timeoutFromEnv("500", 6500), 1000);
+assert.equal(timeoutFromEnv("99999", 6500), 30000);
+assert.equal(timeoutFromEnv("9000", 6500), 9000);
 let omniReq;
 assert.deepEqual(await askOmni(omni, "sys", "hi", async (u, init) => { omniReq = { u, init }; return { ok: true, json: async () => ({ choices: [{ message: { content: " Xin chào " } }] }) }; }),
   { text: "Xin chào", error: null });
@@ -80,15 +161,30 @@ assert.deepEqual(JSON.parse(omniReq.init.body).messages.map((m) => m.role), ["sy
 const geminiOk = { candidates: [{ content: { parts: [{ text: "Từ Gemini" }] } }] };
 const route = (omniRes) => async (u) => String(u).startsWith("https://omni.test") ? omniRes() : { ok: true, json: async () => geminiOk };
 resetOmniCooldown();
-assert.deepEqual(await askChat("KEY", omni, "sys", "hi", route(() => ({ ok: true, json: async () => ({ choices: [{ message: { content: "Từ Omni" } }] }) }))),
-  { text: "Từ Omni", error: null, model: "omniroute/m1" });
+const viaOmni = await askChat("KEY", omni, "sys", "hi", route(() => ({ ok: true, json: async () => ({ choices: [{ message: { content: "Từ Omni" } }] }) })));
+assert.equal(viaOmni.text, "Từ Omni");
+assert.equal(viaOmni.error, null);
+assert.equal(viaOmni.model, "omniroute/m1");
+assert.equal(typeof viaOmni.latency_ms.omni, "number");
+assert.equal(viaOmni.latency_ms.gemini, undefined);
 resetOmniCooldown();
 const viaGemini = await askChat("KEY", omni, "sys", "hi", route(() => ({ ok: false, status: 502, text: async () => "down" })));
 assert.equal(viaGemini.text, "Từ Gemini");
 assert.equal(viaGemini.model, "gemini-flash-lite-latest");
 assert.match(viaGemini.error, /^omniroute: HTTP 502/);
+assert.equal(typeof viaGemini.latency_ms.omni, "number");
+assert.equal(typeof viaGemini.latency_ms.gemini, "number");
 resetOmniCooldown();
-assert.deepEqual(await askChat("KEY", null, "sys", "hi", ok(geminiOk)), { text: "Từ Gemini", error: null, model: "gemini-flash-lite-latest" }, "không cấu hình OmniRoute → như cũ");
+const directGemini = await askChat("KEY", null, "sys", "hi", ok(geminiOk));
+assert.equal(directGemini.text, "Từ Gemini");
+assert.equal(directGemini.error, null);
+assert.equal(directGemini.model, "gemini-flash-lite-latest");
+const tFast = Date.now();
+const fastTimeout = await askChat("KEY", null, "sys", "hi", async (_u, { signal }) => {
+  await new Promise((_, rej) => signal.addEventListener("abort", () => rej(new Error("aborted"))));
+}, 50);
+assert.equal(fastTimeout.error, "timeout");
+assert.ok(Date.now() - tFast < 1000, "timeout theo tham số nhanh hơn mặc định");
 resetOmniCooldown();
 const bothDown = await askChat("KEY", omni, "sys", "hi", boom);
 assert.equal(bothDown.text, "");
@@ -146,4 +242,4 @@ assert.match(nut, /520 kcal/);
 assert.match(nut, /Natri: 900 mg/);
 assert.match(nut, /Chất gây dị ứng: Đậu nành/);
 
-console.log("OK: recommend-ai unit (chọn món, phân loại câu, Gemini chat fallback, câu mẫu)");
+console.log("OK: recommend-ai unit (chọn món, phân loại câu, tìm món theo tên, Gemini chat fallback, câu mẫu)");
