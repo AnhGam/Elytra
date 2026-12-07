@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:elytra/features/profile/name_rules.dart';
+import 'package:elytra/features/recipes/recipe_repository.dart';
 import 'package:elytra/main.dart';
 
 /// Mọi lệnh gọi Supabase Auth của app đi qua đây.
@@ -34,7 +36,11 @@ class AuthRepository {
     return res.session == null;
   }
 
-  Future<void> signOut() => supabase.auth.signOut();
+  Future<void> signOut() async {
+    // Hồ sơ lưu trên máy là của user này: xoá để người dùng sau không thấy
+    await (await SharedPreferences.getInstance()).remove(profileCacheKey);
+    await supabase.auth.signOut();
+  }
 
   /// Email của phiên hiện tại (chỉ hiện nhỏ ở tab Cá nhân, không dùng làm tên).
   String? get currentEmail => supabase.auth.currentUser?.email;

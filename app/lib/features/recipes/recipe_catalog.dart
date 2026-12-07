@@ -84,6 +84,10 @@ class RecipeCatalog extends ChangeNotifier {
     } catch (_) {
       if (gen != _generation) return;
       if (!hadData) {
+        // Mất mạng: vẫn hiện hồ sơ lưu trên máy (cùng user) thay vì để trống
+        final cached = await repo.cachedProfile().catchError((Object _) => null);
+        if (gen != _generation) rethrow;
+        _profile = cached;
         _status = CatalogStatus.error;
         _notify();
       }

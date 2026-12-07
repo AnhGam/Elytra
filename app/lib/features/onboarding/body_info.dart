@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 enum Gender {
   male,
   female;
@@ -80,6 +82,31 @@ class BodyInfo {
     this.preferGymCutting = false,
     this.preferHealthyEating = false,
   });
+
+  /// Ngược với `jsonEncode(toJson())` (bản nháp lưu trên máy); hỏng / thiếu trường → null.
+  static BodyInfo? tryDecode(String raw) {
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final gender = Gender.fromApi(j['gender'] as String?);
+      final activity = ActivityLevel.fromApi(j['activity_level'] as String?);
+      final goal = Goal.fromApi(j['goal'] as String?);
+      if (gender == null || activity == null || goal == null) return null;
+      return BodyInfo(
+        gender: gender,
+        age: (j['age'] as num).toInt(),
+        heightCm: (j['height_cm'] as num).toDouble(),
+        weightKg: (j['weight_kg'] as num).toDouble(),
+        activity: activity,
+        goal: goal,
+        targetWeightKg: (j['target_weight_kg'] as num?)?.toDouble(),
+        workoutHoursPerDay: (j['workout_hours_per_day'] as num?)?.toInt(),
+        preferGymCutting: j['prefer_gym_cutting'] == true,
+        preferHealthyEating: j['prefer_healthy_eating'] == true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   bool get hasGoalPlan => goal != Goal.maintain;
   int get totalSteps => hasGoalPlan ? 6 : 4;

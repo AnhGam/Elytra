@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:elytra/core/auth_stream.dart';
+import 'package:elytra/core/pending_onboarding.dart';
 import 'package:elytra/core/router.dart';
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/admin/admin_gate.dart';
@@ -22,6 +23,7 @@ const supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+  await loadPendingBodyInfo(); // bản khai báo trước khi đăng ký còn trên máy
   runApp(const ElytraApp());
 }
 

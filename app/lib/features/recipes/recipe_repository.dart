@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/main.dart';
 
@@ -35,10 +39,16 @@ abstract class RecipeRepository {
   Future<List<Recipe>> fetchAll();
   Future<RecipeDetail?> fetchDetail(String id);
   Future<UserNutritionProfile?> fetchProfile();
+
+  /// Hồ sơ tải được lần gần nhất của user đang đăng nhập (lưu trên máy), dùng khi mất mạng.
+  Future<UserNutritionProfile?> cachedProfile();
   Future<List<Allergen>> fetchAllergens();
   Future<Set<int>> fetchUserAllergenIds();
   Future<void> saveUserAllergenIds(Set<int> ids);
 }
+
+/// Khoá lưu hồ sơ trên máy: `{uid, row}`; đăng xuất thì xoá.
+const profileCacheKey = 'profile_cache_v1';
 
 final _uuidRe = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
@@ -79,7 +89,25 @@ class SupabaseRecipeRepository implements RecipeRepository {
         .select('target_calories, target_protein_g, target_carbs_g, target_fat_g, target_fiber_g, full_name, gender, age, height_cm, weight_kg, activity_level, goal, bmi, dietary_preference')
         .eq('id', _uid)
         .maybeSingle();
-    return row == null ? null : UserNutritionProfile.fromRow(row);
+    if (row == null) return null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(profileCacheKey, jsonEncode({'uid': _uid, 'row': row}));
+    return UserNutritionProfile.fromRow(row);
+  }
+
+  @override
+  Future<UserNutritionProfile?> cachedProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(profileCacheKey);
+    if (raw == null) return null;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (j['uid'] == supabase.auth.currentUser?.id) {
+        return UserNutritionProfile.fromRow(j['row'] as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    await prefs.remove(profileCacheKey); // hỏng hoặc của user khác
+    return null;
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -33,7 +35,7 @@ String _goalLabel(Goal g) => switch (g) {
 };
 
 /// Màn kết quả BMR/TDEE/Macro (Figma: ResultScreen 41:343).
-/// Tính ngay trong app nên không có trạng thái đang tải; chỉ lúc Lưu mới gọi mạng.
+/// Tính ngay trong app; hiện "Đang tính…" ~1 s cho người dùng thấy bước tính, chỉ lúc Lưu mới gọi mạng.
 class ResultScreen extends StatefulWidget {
   const ResultScreen({super.key, required this.input});
 
@@ -48,6 +50,23 @@ class _ResultScreenState extends State<ResultScreen> {
     widget.input,
   );
   bool _saving = false;
+  bool _computing = true;
+  late final Timer _computeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _computeTimer = Timer(
+      const Duration(seconds: 1),
+      () => setState(() => _computing = false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _computeTimer.cancel();
+    super.dispose();
+  }
 
   bool get _loggedIn => supabase.auth.currentSession != null;
 
@@ -87,6 +106,7 @@ class _ResultScreenState extends State<ResultScreen> {
   @override
   Widget build(BuildContext context) {
     final info = widget.input;
+    if (_computing) return const _Computing();
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -748,6 +768,42 @@ class _MealCard extends StatelessWidget {
                       ),
                     ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Màn chờ ngắn trước khi hiện kết quả.
+class _Computing extends StatelessWidget {
+  const _Computing();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            _Header(),
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: AppColors.primary),
+                    SizedBox(height: 16),
+                    Text(
+                      'Đang tính nhu cầu dinh dưỡng…',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

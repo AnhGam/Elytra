@@ -203,6 +203,14 @@ void main() {
     expect(find.text('1.936 kcal'), findsOneWidget);
   });
 
+  testWidgets('P7b mất mạng nhưng còn hồ sơ lưu trên máy: vẫn hiện số thể trạng', (t) async {
+    recipes.cached = recipes.profile;
+    recipes.failCatalogWith = const SocketException('x');
+    await pumpProfile(t);
+    expect(find.text('Không tải được thể trạng'), findsNothing);
+    expect(find.text('1.936 kcal'), findsOneWidget);
+  });
+
   testWidgets('P8 Chỉnh sửa mở /profile/body; Món yêu thích mở segment Yêu thích', (t) async {
     final r = await pumpProfile(t);
     await t.tap(find.text('Chỉnh sửa'));
