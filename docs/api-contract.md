@@ -665,7 +665,7 @@ final imageUrl = supabase.storage.from('user-recipe-images').getPublicUrl(path);
 
 Không cần đăng nhập. Chỉ món user đóng góp đã duyệt, mới duyệt trước. Mỗi dòng: `id, title, slug, image_url, category, servings, prep_time_minutes, cook_time_minutes, difficulty, calories_per_serving, protein_g_per_serving, fat_g_per_serving, carbs_g_per_serving, author_name, submitted_at, total_count`.
 
-- `author_name` = `profiles.full_name`; chưa đặt tên → `"Người dùng Elytra"`. **Không bao giờ trả email.**
+- `author_name` = `profiles.full_name`; chưa đặt tên hoặc tên có dạng email (chứa `@`) → `"Người dùng Elytra"` (hàm `safe_author_name`, dùng chung cho `admin_list_pending_recipes`). **Không bao giờ trả email.** Khi đăng ký, app gửi tên hiển thị vào `user_metadata.full_name`; trigger tạo hồ sơ không lấy email làm tên.
 - Chi tiết món: đọc như món thường (bảng `recipes` / `search_recipes`); món cộng đồng đã duyệt cũng xuất hiện trong tìm kiếm và gợi ý.
 
 ---

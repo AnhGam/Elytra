@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:elytra/features/profile/name_rules.dart';
 import 'package:elytra/main.dart';
 
 /// Mọi lệnh gọi Supabase Auth của app đi qua đây.
@@ -12,11 +13,18 @@ class AuthRepository {
   /// Tạo tài khoản. Trả về `true` nếu người dùng phải xác nhận email trước
   /// khi đăng nhập (khi bật "Confirm email" trên Supabase).
   /// Lưu thời điểm đồng ý điều khoản vào user_metadata (ô tick ở màn Đăng ký).
-  Future<bool> signUp(String email, String password) async {
+  /// Tên hiển thị gửi vào user_metadata.full_name để trigger tạo profile lưu lại
+  /// (server không lấy email làm tên).
+  Future<bool> signUp(String email, String password, String fullName) async {
+    final nameError = validateDisplayName(fullName);
+    if (nameError != null) throw ArgumentError(nameError);
     final res = await supabase.auth.signUp(
       email: email.trim(),
       password: password,
-      data: {'terms_accepted_at': DateTime.now().toUtc().toIso8601String()},
+      data: {
+        'full_name': fullName.trim(),
+        'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
+      },
     );
     // Khi bật xác nhận email, Supabase không báo "email đã tồn tại" mà trả về
     // một user có danh sách identities rỗng

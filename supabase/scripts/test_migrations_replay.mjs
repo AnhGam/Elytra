@@ -387,6 +387,23 @@ assert.deepEqual([appr.is_verified, appr.reject_reason, appr.reviewed_by], [true
 assert.equal((await rows(`SELECT 1 FROM search_recipes(p_query => 'Trứng chiên cơm')`)).length, 1);
 const comm = await rows(`SELECT id, author_name FROM list_community_recipes()`);
 assert.deepEqual(comm.map((x) => [x.id, x.author_name]), [[sub.id, "Bếp Nhà Lan"]], "chỉ món cộng đồng đã duyệt, có tên tác giả");
+// Audit H1: không bao giờ trả email làm tên tác giả (kể cả khi user tự sửa full_name thành email)
+await db.query(`UPDATE profiles SET full_name = 'lan@bep.vn' WHERE id = $1`, [author]);
+assert.equal((await one(`SELECT author_name FROM list_community_recipes()`)).author_name, "Người dùng Elytra", "tên dạng email bị ẩn");
+await db.query(`UPDATE profiles SET full_name = '  ' WHERE id = $1`, [author]);
+assert.equal((await one(`SELECT author_name FROM list_community_recipes()`)).author_name, "Người dùng Elytra", "tên trống");
+await db.query(`UPDATE profiles SET full_name = 'Bếp Nhà Lan' WHERE id = $1`, [author]);
+for (const [id, meta, want] of [
+  ["00000000-0000-0000-0000-0000000000c1", {}, null],
+  ["00000000-0000-0000-0000-0000000000c2", { full_name: "c2@x.test" }, null],
+  ["00000000-0000-0000-0000-0000000000c3", { full_name: "  Lan  " }, "Lan"],
+]) {
+  await db.query(`INSERT INTO auth.users VALUES ($1, $2, $3)`, [id, `${id.slice(-2)}@x.test`, meta]);
+  assert.equal((await one(`SELECT full_name FROM profiles WHERE id = $1`, [id])).full_name, want, `trigger không lấy email làm tên (${id.slice(-2)})`);
+}
+for (const role of ["anon", "authenticated"]) {
+  assert.equal((await one(`SELECT has_function_privilege('${role}', 'public.safe_author_name(text)', 'EXECUTE') AS ok`)).ok, false);
+}
 await asUser(author);
 await err(`SELECT submit_recipe('Đổi tên', 'mon_man', 2, $1::jsonb, $2::jsonb, p_recipe_id => $3)`, [goodIngr, steps, sub.id], /RECIPE_LOCKED/, "món đã duyệt không sửa");
 await err(`SELECT delete_my_recipe($1)`, [sub.id], /RECIPE_LOCKED/);
