@@ -5,6 +5,7 @@ import { classifyIntent, decideDish, rankByDecision } from "../functions/_shared
 import { dishPhrase, matchDishTitle, normVi, ordinalIndex, shouldReportNotFound, similarTitles, isNegated } from "../functions/_shared/dish_match.ts";
 import { askChat, askGemini, askOmni, fallbackHowToCook, fallbackNutrition, fallbackRecommend, omniConfigFromEnv, resetOmniCooldown, timeoutFromEnv } from "../functions/recommend-ai/chat.ts";
 import { kcalNumbers, kcalNumbersValid, mentionsSwap, missingNames, normalizeMarkdown, viDecimals } from "../functions/recommend-ai/reply_guard.ts";
+import { checkAiQuota } from "../functions/recommend-ai/quota.ts";
 
 const dish = (id, title, kcal) => ({ id, title, slug: id, category: "mon_man", image_url: null, servings: 1,
   prep_time_minutes: 10, cook_time_minutes: 20, calories_per_serving: kcal, protein_g_per_serving: 30,
@@ -242,4 +243,22 @@ assert.match(nut, /520 kcal/);
 assert.match(nut, /Natri: 900 mg/);
 assert.match(nut, /Chất gây dị ứng: Đậu nành/);
 
-console.log("OK: recommend-ai unit (chọn món, phân loại câu, tìm món theo tên, Gemini chat fallback, câu mẫu)");
+// Hạn mức AI (consume_ai_quota): fail-closed khi kiểm lỗi, 429 khi hết lượt, engine khi vượt trần chung
+const errLog = console.error; console.error = () => {};
+const rpc = (data, error = null) => async () => ({ data, error });
+assert.deepEqual(await checkAiQuota(rpc({ allowed: true, ai_enabled: true, remaining: 29 })), { kind: "ok" });
+assert.deepEqual(await checkAiQuota(rpc({ allowed: false, ai_enabled: false, remaining: 0, retry_after_seconds: 754 })),
+  { kind: "limited", retryAfterSeconds: 754 }, "hết 30 lượt/giờ → 429 kèm thời gian chờ");
+assert.deepEqual(await checkAiQuota(rpc({ allowed: false, ai_enabled: false })), { kind: "limited", retryAfterSeconds: 60 },
+  "thiếu retry_after_seconds → mặc định 60 s");
+assert.deepEqual(await checkAiQuota(rpc({ allowed: true, ai_enabled: false })), { kind: "busy", reason: "global_cap" },
+  "vượt trần chung → không gọi Gemini");
+assert.deepEqual(await checkAiQuota(rpc(null, { code: "42501", message: "permission denied" })), { kind: "busy", reason: "quota_error" },
+  "RPC lỗi → fail-closed, không gọi Gemini");
+assert.deepEqual(await checkAiQuota(async () => { throw new Error("network"); }), { kind: "busy", reason: "quota_error" },
+  "ném lỗi → fail-closed");
+assert.deepEqual(await checkAiQuota(rpc(null)), { kind: "busy", reason: "quota_error" }, "không có dữ liệu → fail-closed");
+assert.deepEqual(await checkAiQuota(rpc({ ai_enabled: true })), { kind: "busy", reason: "quota_error" }, "dữ liệu lạ → fail-closed");
+console.error = errLog;
+
+console.log("OK: recommend-ai unit (chọn món, phân loại câu, tìm món theo tên, Gemini chat fallback, câu mẫu, hạn mức AI)");

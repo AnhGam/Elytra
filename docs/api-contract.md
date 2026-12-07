@@ -317,7 +317,7 @@ Mọi response đều có `session_id`, `intent`, `status`, `message`. Phần c�
 | 429 | `RATE_LIMITED` | | Quá 30 lượt hỏi AI trong 1 giờ. Chỉ tính request thật sự gọi AI (lỗi 400/404, "Ăn món này", đã đủ calo thì không tính). Body có `retry_after_seconds`, header `Retry-After`. App hiện thông báo trong `message` và khóa nút gửi tới hết thời gian |
 
 AI (Gemini) lỗi **không** phải lỗi API: luôn xử lý bằng `fallback` / `decision_mode`.
-Cả app vượt **600 lượt AI/giờ** (trần chung chống spam bằng nhiều tài khoản): vẫn trả 200, `decision_mode: "sql"`, `fallback: true`, lịch sử chat ghi `chat_error: "ai_busy"`.
+Cả app vượt **600 lượt AI/giờ** (trần chung chống spam bằng nhiều tài khoản), hoặc server không kiểm được hạn mức (lỗi DB: không gọi AI, fail-closed): vẫn trả 200, `decision_mode: "sql"`, `fallback: true`, lịch sử chat ghi `chat_error: "ai_busy"`.
 
 ### 2.7 Gọi từ Flutter
 
@@ -727,5 +727,5 @@ Ràng buộc `admin_save_ingredient` (`VALIDATION_ERROR`, `hint` = trường): t
 7. **Món mới tạo** mặc định **chưa duyệt**, không hiện ra cho app tới khi được duyệt. `is_verified` luôn bằng `status = 'approved'` (tự đồng bộ).
 8. **Cộng đồng:** món bị từ chối sửa rồi gửi lại được; món đã duyệt không sửa/xóa được; tối đa 5 món mới/ngày; ảnh ≤ 5 MB JPG/PNG/WebP; 2–40 nguyên liệu; tên tác giả hiện `full_name` hoặc "Người dùng Elytra", không lộ email.
 9. **Admin:** giao diện trong app Flutter; quyền kiểm trong DB; admin không sửa nội dung món; AI chấm sẵn nhưng admin duyệt 100% tới khi đo xong bộ ~100 món gắn nhãn.
-10. **Giới hạn AI:** 30 lượt/giờ/user + trần chung 600 lượt/giờ cả app cho `/recommend-ai`; chỉ trừ lượt khi thật sự gọi Gemini; đếm trong DB (bảng `ai_usage`, app không đọc/ghi được); vượt của user → 429, vượt trần chung → câu mẫu.
+10. **Giới hạn AI:** 30 lượt/giờ/user + trần chung 600 lượt/giờ cả app cho `/recommend-ai`; chỉ trừ lượt khi thật sự gọi Gemini; đếm trong DB (bảng `ai_usage` và RPC `consume_ai_quota(p_user_id)`, chỉ `service_role` gọi được; app không đọc/ghi/gọi được); vượt của user → 429, vượt trần chung hoặc kiểm hạn mức lỗi → câu mẫu.
 11. **Sở thích + chất béo:** `dietary_preference` chỉ `none` / `vegetarian` (chay → chỉ `mon_chay`); gợi ý chấm thêm chất béo theo phần còn lại của bữa (đề cương).

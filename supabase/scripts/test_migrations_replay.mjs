@@ -411,29 +411,31 @@ await db.query(`SELECT admin_set_ingredient_active($1, true)`, [egg]);
 assert.ok((await one(`SELECT count(*)::int AS n FROM admin_audit_log WHERE admin_id = $1`, [admin])).n >= 6, "mọi thao tác admin có nhật ký");
 
 // ===== Sprint 8: giới hạn 30 lượt gọi AI/giờ =====
-await asUser("");
-await err("SELECT consume_ai_quota()", [], /UNAUTHORIZED/, "chưa đăng nhập");
+await err("SELECT consume_ai_quota(NULL)", [], /UNAUTHORIZED/, "thiếu user_id");
+// Audit M1: chỉ service_role gọi được (Edge Function truyền user.id sau getUser())
+for (const role of ["anon", "authenticated", "public"]) {
+  assert.equal((await one(`SELECT has_function_privilege('${role}', 'public.consume_ai_quota(uuid)', 'EXECUTE') AS ok`)).ok, false, `${role} không gọi được`);
+}
+assert.equal((await one(`SELECT has_function_privilege('service_role', 'public.consume_ai_quota(uuid)', 'EXECUTE') AS ok`)).ok, true);
+assert.equal((await one(`SELECT count(*)::int AS n FROM pg_proc WHERE proname = 'consume_ai_quota'`)).n, 1, "bản không tham số đã bị xóa");
 
-await asUser(other);
 for (let i = 1; i <= 30; i++) {
-  const q = (await one(`SELECT consume_ai_quota() AS q`)).q;
+  const q = (await one(`SELECT consume_ai_quota($1) AS q`, [other])).q;
   assert.equal(q.allowed, true);
   if (i === 1) assert.equal(q.remaining, 29);
   if (i === 30) assert.equal(q.remaining, 0);
 }
-const blocked = (await one(`SELECT consume_ai_quota() AS q`)).q;
+const blocked = (await one(`SELECT consume_ai_quota($1) AS q`, [other])).q;
 assert.equal(blocked.allowed, false);
 assert.equal(blocked.remaining, 0);
 assert.ok(blocked.retry_after_seconds >= 1 && blocked.retry_after_seconds <= 3600);
 assert.equal((await one(`SELECT count(*)::int AS n FROM ai_usage WHERE user_id = $1`, [other])).n, 30, "lần bị chặn không ghi thêm");
 
-await asUser(author);
-assert.equal((await one(`SELECT consume_ai_quota() AS q`)).q.allowed, true, "user khác độc lập");
+assert.equal((await one(`SELECT consume_ai_quota($1) AS q`, [author])).q.allowed, true, "user khác độc lập");
 
 await db.query(`UPDATE ai_usage SET created_at = now() - interval '2 hours' WHERE user_id = $1`, [other]);
 await db.query(`UPDATE ai_usage SET created_at = now() - interval '2 days' WHERE user_id = $1 AND created_at < now() - interval '1 hour'`, [other]);
-await asUser(other);
-assert.equal((await one(`SELECT consume_ai_quota() AS q`)).q.allowed, true, "hết cửa sổ thì được lại");
+assert.equal((await one(`SELECT consume_ai_quota($1) AS q`, [other])).q.allowed, true, "hết cửa sổ thì được lại");
 assert.equal((await one(`SELECT count(*)::int AS n FROM ai_usage WHERE user_id = $1`, [other])).n, 1, "dòng cũ > 1 ngày bị dọn");
 
 // ===== Sprint 8: sở thích ăn chay + điểm chất béo =====
@@ -499,12 +501,11 @@ const g1 = "00000000-0000-0000-0000-0000000000f1", g2 = "00000000-0000-0000-0000
 for (const [id, m] of [[g1, "g1@x.test"], [g2, "g2@x.test"]]) await db.query(`INSERT INTO auth.users VALUES ($1, $2, '{}')`, [id, m]);
 await db.query(`DELETE FROM ai_usage`);
 await db.query(`INSERT INTO ai_usage (user_id) SELECT $1 FROM generate_series(1, 600)`, [g1]);
-await asUser(g2);
-let gq = (await one(`SELECT consume_ai_quota() AS q`)).q;
+let gq = (await one(`SELECT consume_ai_quota($1) AS q`, [g2])).q;
 assert.deepEqual([gq.allowed, gq.ai_enabled, gq.remaining], [true, false, 30], "vượt trần chung: vẫn cho qua nhưng tắt AI");
 assert.equal((await one(`SELECT count(*)::int AS n FROM ai_usage WHERE user_id = $1`, [g2])).n, 0, "tắt AI thì không trừ lượt");
 await db.query(`DELETE FROM ai_usage WHERE user_id = $1`, [g1]);
-gq = (await one(`SELECT consume_ai_quota() AS q`)).q;
+gq = (await one(`SELECT consume_ai_quota($1) AS q`, [g2])).q;
 assert.deepEqual([gq.allowed, gq.ai_enabled, gq.remaining], [true, true, 29], "dưới trần chung: bật AI");
 
 console.log("migrations replay + audit fixes: all checks passed");

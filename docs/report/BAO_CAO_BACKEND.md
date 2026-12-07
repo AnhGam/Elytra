@@ -229,7 +229,7 @@ Lỗi từ Gemini không bao giờ làm hỏng luồng gợi ý; hệ thống s�
 
 - **Tầng 1 (Mô hình quyết định)**: nếu thiếu `GEMINI_API_KEY`, chỉ có 0–1 ứng viên, API lỗi hoặc quá timeout 3 s, `decideDish` trả `null` và hệ thống giữ nguyên thứ tự điểm SQL (`decision_mode: "sql"`, `decision_probability: null`). Khi phân loại câu gõ tự do (`classifyIntent`) bị lỗi, hệ thống mặc định chuyển về `recommend`.
 - **Tầng 2 (Gemini chat)**: nếu Gemini chat (`gemini-flash-lite-latest`, timeout 6,5 s) lỗi, hết hạn mức hoặc trả rỗng, hệ thống dùng câu mẫu định sẵn (`fallbackRecommend`, `fallbackHowToCook`, `fallbackNutrition`) từ dữ liệu DB, gắn cờ `fallback: true` và ghi lỗi vào `chat_messages.metadata.chat_error`.
-- **Giới hạn tần suất**: người dùng được gọi tối đa **30 lượt hỏi AI trong 1 giờ** (cửa sổ trượt, hàm `consume_ai_quota` khóa theo `user_id` trên bảng `ai_usage`). Vượt ngưỡng sẽ trả HTTP `429 RATE_LIMITED` kèm `retry_after_seconds` và header `Retry-After`. Thao tác "Ăn món này" không bị tính vào hạn mức; nếu truy vấn kiểm tra hạn mức gặp lỗi DB, hệ thống cho qua và ghi log để không gián đoạn trải nghiệm.
+- **Giới hạn tần suất**: người dùng được gọi tối đa **30 lượt hỏi AI trong 1 giờ** (cửa sổ trượt, hàm `consume_ai_quota` khóa theo `user_id` trên bảng `ai_usage`). Vượt ngưỡng sẽ trả HTTP `429 RATE_LIMITED` kèm `retry_after_seconds` và header `Retry-After`. Thao tác "Ăn món này" không bị tính vào hạn mức; nếu truy vấn kiểm tra hạn mức gặp lỗi DB, hệ thống không gọi Gemini (fail-closed) mà trả lời bằng kết quả engine. Hàm `consume_ai_quota(p_user_id)` chỉ `service_role` gọi được; Edge Function truyền `user.id` lấy từ JWT đã xác thực.
 
 ## 6. AI chatbot
 

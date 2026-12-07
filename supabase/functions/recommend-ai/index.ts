@@ -16,6 +16,7 @@ import {
   timeoutFromEnv,
 } from "./chat.ts";
 import { BUDGET_NOTE_KEYWORDS, kcalNumbers, kcalNumbersValid, mentionsSwap, missingNames, normalizeMarkdown, viDecimals } from "./reply_guard.ts";
+import { checkAiQuota } from "./quota.ts";
 
 // Sprint 6 (Tuần 9-10): Trợ lý dinh dưỡng. Một endpoint, 5 việc (xem docs/api-contract.md mục 3):
 //   accepted_recipe_id         → "Ăn món này": log_meal (cùng logic POST /meal-logs)
@@ -26,7 +27,8 @@ import { BUDGET_NOTE_KEYWORDS, kcalNumbers, kcalNumbersValid, mentionsSwap, miss
 //   không gửi intent, có message → Gemini Decision 1 phân loại câu (thêm out_of_scope) + tìm món theo tên trong câu
 // Mọi số liệu/món đều từ DB; AI lỗi → thứ tự SQL / câu mẫu, vẫn trả 200.
 // Món nhận/từ chối + xác suất lưu vào chat_messages để sau này hiệu chỉnh ngưỡng / tự train mô hình.
-// Giới hạn: 30 lượt/giờ/user + trần chung 600/giờ (consume_ai_quota), chỉ trừ khi thật sự gọi Gemini; vượt user → 429, vượt trần chung → câu mẫu.
+// Giới hạn: 30 lượt/giờ/user + trần chung 600/giờ (consume_ai_quota, chỉ service_role gọi), chỉ trừ khi thật sự gọi Gemini;
+// vượt user → 429, vượt trần chung hoặc kiểm hạn mức lỗi (fail-closed) → thứ tự SQL + câu mẫu.
 
 const CANDIDATE_LIMIT = 10;
 const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"];
@@ -188,22 +190,19 @@ Deno.serve(async (req: Request) => {
   const aiGate = async (): Promise<Response | null> => {
     if (aiChecked || !geminiApiKey) return null;
     aiChecked = true;
-    const { data: quota, error: quotaErr } = await supabase.rpc("consume_ai_quota");
+    // consume_ai_quota chỉ service_role gọi được; user_id lấy từ getUser() ở trên, KHÔNG lấy từ body request.
+    // Kiểm lỗi → fail-closed: không gọi Gemini, trả lời bằng engine.
+    const quota = await checkAiQuota(() => service.rpc("consume_ai_quota", { p_user_id: user.id }));
     mark("quota");
-    if (quotaErr) {
-      console.error("Không kiểm được hạn mức AI, cho qua:", quotaErr);
-      aiKey = geminiApiKey;
-      return null;
-    }
-    if (quota?.allowed === false) {
-      const retry = Number(quota.retry_after_seconds) || 60;
+    if (quota.kind === "limited") {
+      const retry = quota.retryAfterSeconds;
       return new Response(JSON.stringify({ error: {
         code: "RATE_LIMITED",
         message: `Bạn đã dùng hết 30 lượt hỏi AI trong 1 giờ. Thử lại sau ${Math.ceil(retry / 60)} phút.`,
         retry_after_seconds: retry,
       } }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(retry) } });
     }
-    if (quota?.ai_enabled === false) {
+    if (quota.kind === "busy") {
       aiBusy = true;
       return null;
     }
