@@ -100,8 +100,8 @@ node supabase/scripts/test_community_admin_e2e.mjs
 - `versionCode` = `github.run_number` (luôn tăng → cài đè được bản cũ).
 - 2 file mỗi lần build: `elytra-<ver>-universal.apk` (mọi máy) và `elytra-<ver>-arm64-v8a.apk` (máy 64-bit, nhẹ hơn).
 - `env.json` tạo lúc build từ secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Hai giá trị này là thông tin công khai (vẫn đọc được từ APK); bảo mật dựa vào RLS, không dựa vào việc giấu key.
-- Ký app: secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Bản gốc keystore + mật khẩu giữ ngoài repo (người phụ trách: Minh Anh). **Mất keystore = không cập nhật đè app được nữa.** Build trên máy không có `android/key.properties` thì release ký bằng debug key.
-- Đổi keystore: `base64 -w0 file.jks | gh secret set ANDROID_KEYSTORE_BASE64` và đặt lại 3 secret mật khẩu/alias.
+- Ký app: secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` (alias cố định `elytra`). Bản gốc keystore + mật khẩu giữ ngoài repo (người phụ trách: Minh Anh). **Mất keystore = không cập nhật đè app được nữa.** Build trên máy không có `android/key.properties` thì release ký bằng debug key.
+- Đổi keystore: `base64 -w0 file.jks | gh secret set ANDROID_KEYSTORE_BASE64` và đặt lại 2 secret mật khẩu.
 
 ### Việc còn lại: bật R8 (thu gọn code)
 

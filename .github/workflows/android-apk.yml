@@ -3,7 +3,7 @@
 #   push main        → đăng/cập nhật Release "nightly" (pre-release, luôn là bản mới nhất của main).
 #   tag v*  (vd v1.0.0) → đăng Release chính thức (bản nộp chấm).
 # Mỗi lần build có 2 loại file: universal (chạy mọi máy, ~64 MB) và arm64-v8a (máy Android đời 2017 trở lại đây, nhẹ hơn).
-# Secrets cần: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+# Secrets cần: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD (alias cố định "elytra", không để secret vì GitHub sẽ che mọi chữ elytra trong log).
 name: Android APK
 
 on:
@@ -74,7 +74,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_ALIAS: elytra
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
@@ -98,14 +98,14 @@ jobs:
 
       - name: Kiểm tra APK
         run: |
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           for f in ../dist/*.apk; do
             unzip -p "$f" AndroidManifest.xml >/dev/null || { echo "::error::$f hỏng"; exit 1; }
             if [ "${{ steps.sign.outputs.signed }}" = "true" ]; then
-              keytool -printcert -jarfile "$f" | grep -q "CN=Elytra" || { echo "::error::$f không ký bằng khoá release"; exit 1; }
+              "$bt/apksigner" verify --print-certs "$f" | grep -q "CN=Elytra" || { echo "::error::$f không ký bằng khoá release"; exit 1; }
             fi
           done
-          aapt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt"
-          "$aapt" dump permissions ../dist/*-universal.apk | grep -q android.permission.INTERNET \
+          "$bt/aapt" dump permissions ../dist/*-universal.apk | grep -q android.permission.INTERNET \
             || { echo "::error::APK thiếu quyền INTERNET"; exit 1; }
 
       - name: Xoá khoá khỏi máy build
