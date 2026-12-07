@@ -22,6 +22,7 @@ export interface RecipeCandidate {
   score: number;
   match_reason: string;
   is_favorite?: boolean;
+  suggested_servings?: number; // số phần nên ăn (0,5–1), món vượt calo bữa thì < 1
   decision_probability?: number | null;
 }
 

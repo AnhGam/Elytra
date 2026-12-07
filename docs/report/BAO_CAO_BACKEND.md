@@ -58,7 +58,7 @@ Cơ sở dữ liệu PostgreSQL của Elytra gồm nhóm bảng hồ sơ ngườ
 | `chat_messages` | Tin nhắn hội thoại, món gợi ý/từ chối và `metadata` xác suất mô hình | User chỉ đọc tin nhắn thuộc phiên của mình; `recommend-ai` (`service_role`) ghi |
 | `admins` | Danh sách `user_id` quản trị viên | App không đọc/ghi trực tiếp (kiểm tra qua RPC `is_admin()`); chỉ thêm qua Dashboard/migration |
 | `admin_audit_log` | Nhật ký thao tác duyệt món và quản lý nguyên liệu của admin | Chỉ admin được đọc (`is_admin()`); ghi qua hàm nội bộ `log_admin_action` |
-| `ai_usage` | Nhật ký lượt gọi `/recommend-ai` để giới hạn 30 lượt/giờ/user | App không đọc/ghi trực tiếp; chỉ RPC `consume_ai_quota()` thao tác |
+| `ai_usage` | Nhật ký lượt gọi `/recommend-ai` để giới hạn 30 lượt/giờ/user | App không đọc/ghi trực tiếp; chỉ RPC `consume_ai_quota(p_user_id)` (chỉ `service_role`) thao tác |
 | `recipe_submissions` | Nhật ký lượt gửi công thức mới (giới hạn 5 món/ngày/user theo giờ VN) | App không đọc/ghi trực tiếp; chỉ RPC `submit_recipe` thao tác |
 | `app_config` | Cấu hình hệ thống nội bộ (ví dụ `storage_public_base` để kiểm URL ảnh) | App không đọc/ghi trực tiếp; chỉ hàm nội bộ `storage_public_base()` đọc |
 

@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'package:elytra/core/theme.dart';
 import 'package:elytra/features/chat/chat_models.dart';
 import 'package:elytra/features/meal_logs/budget_view.dart';
 import 'package:elytra/features/recipes/recipe_text.dart';
 import 'package:elytra/features/recipes/widgets/recipe_card.dart';
+
+final _portionFmt = NumberFormat('#,##0.##', 'vi');
+
+/// "ăn 0,5 phần (~300 kcal)": số phần server gợi ý khi món vượt calo bữa.
+String portionLabel(SuggestedRecipe r) =>
+    'ăn ${_portionFmt.format(r.suggestedServings)} phần (~${formatKcal(r.kcal * r.suggestedServings)} kcal)';
 
 /// Thẻ món được chọn (`suggested_recipes[0]`, khung 02). Số lấy từ JSON / catalog.
 class SuggestionCard extends StatelessWidget {
@@ -135,6 +142,18 @@ class SuggestionCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (r.suggestedServings < 1) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Gợi ý: ${portionLabel(r)}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 18 / 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
                     if (reason != null && reason.trim().isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(

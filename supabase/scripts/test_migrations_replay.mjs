@@ -265,6 +265,17 @@ assert.equal((await rows(`SELECT 1 FROM recommend_dishes_for_user($1, 'dinner', 
 await assert.rejects(db.query(`SELECT meal_calorie_budget('brunch')`), /VALIDATION_ERROR/);
 await assert.rejects(db.query(`SELECT meal_calorie_budget(NULL)`), /VALIDATION_ERROR/, "NULL không bị tính như bữa phụ");
 assert.equal((await rows(`SELECT 1 FROM recommend_dishes_for_user($1, 'dinner', 500, p_limit => NULL)`, [uid2])).length, 5, "p_limit NULL → 5");
+// Q1: không loại món theo calo; món vượt calo bữa → gợi ý ăn bớt phần (bội 0,25, ít nhất 0,5)
+const small = await rows(`SELECT calories_per_serving AS k, suggested_servings AS s, match_reason AS m
+  FROM recommend_dishes_for_user($1, 'dinner', 200, p_limit => 20)`, [uid2]);
+assert.equal(small.length, 20, "bữa chỉ còn 200 kcal vẫn có đủ món");
+for (const x of small) {
+  const k = Number(x.k), s = Number(x.s);
+  assert.ok(s >= 0.5 && s <= 1 && (s * 4) % 1 === 0, "phần gợi ý là bội 0,25 trong [0,5; 1]: " + s);
+  if (k <= 230) assert.equal(s, 1, "món vừa calo giữ 1 phần");
+  else assert.equal(s, Math.max(0.5, Math.floor(200 / k * 4) / 4), "món vượt calo: " + k + " → " + s);
+  assert.equal(x.m.includes("phần (~"), s < 1, "lý do ghi số phần khi phải ăn bớt");
+}
 await db.query(`SELECT set_config('test.uid', $1, false)`, [uid]);
 
 const newRecipe = (await one(`INSERT INTO recipes (title, slug, category, servings) VALUES ('Món upload', 'mon-upload', 'mon_man', 1)
@@ -479,9 +490,10 @@ const scoredRecs = await rows(`SELECT * FROM recommend_dishes_for_user($1, 'lunc
 const tProt = Math.round(100 * 700 / 2000);
 const tFat = Math.round(60 * 700 / 2000);
 const parts = (row) => {
-  const kcal = Number(row.calories_per_serving);
-  const p = Number(row.protein_g_per_serving);
-  const f = Number(row.fat_g_per_serving);
+  const s = Number(row.suggested_servings); // Q1: điểm tính theo lượng ăn thật
+  const kcal = Number(row.calories_per_serving) * s;
+  const p = Number(row.protein_g_per_serving) * s;
+  const f = Number(row.fat_g_per_serving) * s;
   const prep = Number(row.prep_time_minutes);
   const cook = Number(row.cook_time_minutes);
   const cal = Math.max(0, 1 - Math.abs(kcal - 700) / Math.max(700, 100));
@@ -498,7 +510,7 @@ for (const row of scoredRecs) {
 
 // Bước 5: phải có món vượt mức béo, và điểm SQL của nó khớp công thức có phạt béo (không im lặng bỏ qua)
 const all20 = await rows(`SELECT * FROM recommend_dishes_for_user($1, 'lunch', 700, p_limit => 20)`, [veg]);
-const fatty = all20.filter((r) => Number(r.fat_g_per_serving) > tFat);
+const fatty = all20.filter((r) => Number(r.fat_g_per_serving) * Number(r.suggested_servings) > tFat);
 assert.ok(fatty.length > 0, "cần ít nhất 1 món vượt " + tFat + " g béo để kiểm phạt béo (dữ liệu hiện có không đủ)");
 const r = fatty[0];
 const { cal, prot, fat, t } = parts(r);
@@ -541,5 +553,83 @@ const nutBefore = await rows(`SELECT id, calories_per_serving, protein_g_per_ser
 await db.exec(`SELECT recompute_recipe_nutrition(id) FROM recipes`);
 const nutAfter = await rows(`SELECT id, calories_per_serving, protein_g_per_serving, fat_g_per_serving, carbs_g_per_serving, total_sodium_mg FROM recipes ORDER BY id`);
 assert.deepEqual(nutAfter, nutBefore, "tính lại toàn bộ món không đổi số nào (số liệu đã nhất quán)");
+
+// Các test dưới chạy bằng role authenticated để RLS / trigger theo role có hiệu lực (superuser bỏ qua RLS)
+await db.exec(`GRANT USAGE ON SCHEMA public, auth, storage TO authenticated;
+  GRANT SELECT, INSERT, UPDATE ON public.profiles TO authenticated;
+  GRANT SELECT ON public.recipes TO authenticated;
+  GRANT SELECT, DELETE ON storage.objects TO authenticated;`);
+const asRole = async (uid, fn) => {
+  await db.exec("BEGIN");
+  try {
+    await db.query(`SELECT set_config('test.uid', $1, true)`, [uid]);
+    await db.exec("SET LOCAL ROLE authenticated");
+    return await fn();
+  } finally {
+    await db.exec("ROLLBACK");
+  }
+};
+
+// ===== Audit M5: app ghi profiles → server tự tính mục tiêu, bỏ số app gửi =====
+const m5 = "00000000-0000-0000-0000-0000000000e5";
+await db.query(`INSERT INTO auth.users VALUES ($1, 'm5@x.test', '{}')`, [m5]);
+assert.equal((await one(`SELECT target_calories FROM profiles WHERE id = $1`, [m5])).target_calories, null, "hồ sơ mới chưa có mục tiêu");
+const m5Row = await asRole(m5, async () => {
+  await db.query(`UPDATE profiles SET gender = 'male', age = 22, height_cm = 170, weight_kg = 65, activity_level = 'moderate',
+    goal = 'lose_weight', bmr = 1, target_calories = 9999, target_protein_g = 999 WHERE id = $1`, [m5]);
+  const row = await one(`SELECT bmi, bmr, tdee, target_calories, target_protein_g, target_fat_g, target_carbs_g, target_fiber_g, target_water_ml
+    FROM profiles WHERE id = $1`, [m5]);
+  await db.query(`UPDATE profiles SET goal = NULL, target_calories = 2000 WHERE id = $1`, [m5]);
+  row.cleared = (await one(`SELECT target_calories, bmr FROM profiles WHERE id = $1`, [m5]));
+  return row;
+});
+const m5Exp = (await one(`SELECT calculate_nutrition_targets('male', 22, 170, 65, 'moderate', 'lose_weight') AS r`)).r;
+assert.deepEqual(
+  [m5Row.bmi, m5Row.bmr, m5Row.tdee, m5Row.target_calories, m5Row.target_protein_g, m5Row.target_fat_g, m5Row.target_carbs_g, m5Row.target_fiber_g, m5Row.target_water_ml].map(Number),
+  [m5Exp.bmi, m5Exp.bmr, m5Exp.tdee, m5Exp.target_calories, m5Exp.protein_g, m5Exp.fat_g, m5Exp.carbs_g, m5Exp.fiber_g, m5Exp.water_ml].map(Number),
+  "số app gửi (9999 kcal) bị thay bằng số server tính");
+assert.deepEqual([m5Row.cleared.target_calories, m5Row.cleared.bmr], [null, null], "thiếu trường thể trạng → xóa mục tiêu");
+await assert.rejects(asRole(m5, () => db.query(`UPDATE profiles SET gender = 'male', age = 22, height_cm = 170, weight_kg = 65,
+  activity_level = 'moderate', goal = 'bulk' WHERE id = $1`, [m5])), /goal|VALIDATION_ERROR|profiles_goal/, "goal lạ bị chặn");
+await err(`UPDATE profiles SET age = 17 WHERE id = $1`, [m5], /profiles_age_range/, "tuổi 17 bị chặn như app (18–100)");
+assert.equal((await one(`SELECT has_function_privilege('authenticated', 'public.profiles_compute_targets()', 'EXECUTE') AS ok`)).ok, false);
+
+// ===== Audit M2: admin sửa dị ứng của nguyên liệu → recipe_allergens của món đang dùng nó đổi theo =====
+const peanut = (await one(`SELECT id FROM allergens WHERE code = 'peanut'`)).id;
+const hasAllergen = async (recipeId, allergenId) => (await one(`SELECT count(*)::int AS n FROM recipe_allergens WHERE recipe_id = $1 AND allergen_id = $2`, [recipeId, allergenId])).n === 1;
+const seedWithRice = (await one(`SELECT r.id FROM recipes r JOIN recipe_ingredients x ON x.recipe_id = r.id
+  WHERE r.created_by IS NULL AND x.ingredient_id = $1 AND NOT EXISTS (SELECT 1 FROM recipe_allergens ra WHERE ra.recipe_id = r.id AND ra.allergen_id = $2) LIMIT 1`, [rice.id, peanut]))?.id;
+assert.ok(seedWithRice, "cần 1 món seed dùng nguyên liệu này");
+assert.equal(await hasAllergen(sub.id, peanut), false, "món cộng đồng ban đầu không có đậu phộng");
+await asUser(admin);
+const riceRow = await one(`SELECT * FROM ingredients WHERE id = $1`, [rice.id]);
+const saveRice = (allergenIds) => db.query(`SELECT admin_save_ingredient($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, p_allergen_ids => $11::int[], p_id => $12)`,
+  [riceRow.name_vi, riceRow.category_id, riceRow.calories_per_100g, riceRow.protein_per_100g, riceRow.fat_per_100g, riceRow.carbs_per_100g,
+   riceRow.fiber_per_100g ?? 0, riceRow.sodium_mg, riceRow.edible_portion_pct ?? 100, riceRow.density_g_per_ml ?? 1, allergenIds, rice.id]);
+await saveRice([peanut]);
+assert.equal(await hasAllergen(sub.id, peanut), true, "thêm dị ứng cho nguyên liệu → món cộng đồng dùng nó có dị ứng");
+assert.equal((await one(`SELECT via_condiment FROM recipe_allergens WHERE recipe_id = $1 AND allergen_id = $2`, [sub.id, peanut])).via_condiment, false);
+assert.equal(await hasAllergen(seedWithRice, peanut), true, "món seed dùng nguyên liệu cũng có dị ứng");
+const eggAllergenBefore = (await rows(`SELECT allergen_id, via_condiment FROM recipe_allergens WHERE recipe_id = $1 AND allergen_id <> $2 ORDER BY allergen_id`, [sub.id, peanut]));
+await saveRice([]);
+assert.equal(await hasAllergen(sub.id, peanut), false, "bỏ dị ứng → món cộng đồng bỏ theo");
+assert.deepEqual(await rows(`SELECT allergen_id, via_condiment FROM recipe_allergens WHERE recipe_id = $1 ORDER BY allergen_id`, [sub.id]), eggAllergenBefore,
+  "dị ứng đến từ nguyên liệu khác (trứng) giữ nguyên");
+assert.equal(await hasAllergen(seedWithRice, peanut), true, "món seed giữ lại (shortcut: không phân biệt nguồn từ khóa)");
+await db.query(`DELETE FROM recipe_allergens WHERE recipe_id = $1 AND allergen_id = $2`, [seedWithRice, peanut]);
+assert.equal((await one(`SELECT has_function_privilege('authenticated', 'public.sync_recipe_allergens_from_ingredient()', 'EXECUTE') AS ok`)).ok, false);
+
+// ===== Audit M3: không ghi đè / xóa được ảnh của món đã duyệt =====
+assert.equal((await one(`SELECT count(*)::int AS n FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND cmd = 'UPDATE'`)).n, 0,
+  "không còn policy UPDATE trên storage.objects");
+await db.query(`UPDATE recipes SET image_url = $2 WHERE id = $1`, [sub.id, base + `${author}/a.jpg`]);
+const subImg = (await one(`SELECT image_url, status FROM recipes WHERE id = $1`, [sub.id]));
+assert.equal(subImg.status, "approved");
+const subImgName = subImg.image_url.split("/user-recipe-images/")[1];
+await db.query(`INSERT INTO storage.objects (bucket_id, name) VALUES ('user-recipe-images', $1)`, [`${author}/rac.jpg`]);
+const delImg = (uid, name) => asRole(uid, async () => (await db.query(`DELETE FROM storage.objects WHERE bucket_id = 'user-recipe-images' AND name = $1`, [name])).affectedRows);
+assert.equal(await delImg(author, subImgName), 0, "ảnh món đã duyệt: tác giả không xóa được");
+assert.equal(await delImg(author, `${author}/rac.jpg`), 1, "ảnh không món đã duyệt nào dùng: xóa được");
+assert.equal(await delImg(other, `${author}/rac.jpg`), 0, "ảnh của người khác: không xóa được");
 
 console.log("migrations replay + audit fixes: all checks passed");

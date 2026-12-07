@@ -539,6 +539,22 @@ void main() {
     expect(c.quickChips, [QuickChip.swap, QuickChip.howToCook, QuickChip.nutrition]);
   });
 
+  test('Ăn món này ghi đúng số phần server gợi ý (món vượt calo bữa)', () async {
+    final c = make();
+    await c.init();
+    final half = {
+      ...recommendOk,
+      'suggested_recipes': [
+        {...(recommendOk['suggested_recipes'] as List).first as Map, 'suggested_servings': 0.5},
+      ],
+    };
+    repo.replies.addAll([reply(half), reply(logged)]);
+    await c.suggest();
+    await c.accept();
+    final acc = repo.sent.singleWhere((r) => r.acceptedRecipeId != null);
+    expect(acc.servings, 0.5);
+  });
+
   test('chip Ăn món này sau câu trả lời: ghi đúng món, bấm 2 lần chỉ 1 request', () async {
     final c = make();
     await c.init();
@@ -554,6 +570,7 @@ void main() {
     expect(accepts, hasLength(1));
     expect(accepts.single.acceptedRecipeId, '8f1c');
     expect(accepts.single.clientRequestId, isNotNull);
+    expect(accepts.single.servings, 1, reason: 'không có suggested_servings → 1 phần');
     expect(loggedCalls, hasLength(1));
     expect(c.quickChips, [QuickChip.suggest, QuickChip.soup, QuickChip.protein]);
   });

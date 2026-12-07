@@ -254,7 +254,7 @@ Mọi response đều có `session_id`, `intent`, `status`, `message`. Phần c�
       "image_url": "https://…", "servings": 4, "prep_time_minutes": 20, "cook_time_minutes": 25,
       "calories_per_serving": 510.6, "protein_g_per_serving": 51.2, "fat_g_per_serving": 5.7, "carbs_g_per_serving": 63.3,
       "score": 0.83, "match_reason": "Giàu protein (51.2g), phù hợp phục hồi cơ bắp",
-      "is_favorite": false, "decision_probability": 0.47
+      "is_favorite": false, "decision_probability": 0.47, "suggested_servings": 1
     }
   ],
   "rejected_recipe_ids": [],
@@ -269,6 +269,7 @@ Mọi response đều có `session_id`, `intent`, `status`, `message`. Phần c�
 | `match_reason` | Lý do do engine SQL viết (không phải AI), dùng làm dòng phụ trên thẻ món |
 | `score` | 0–1. 0,40 × độ khớp calo bữa + 0,30 × độ khớp đạm + 0,15 × chất béo (chỉ trừ khi vượt mức béo của bữa) + 0,15 × thời gian nấu, +0,10 nếu là món yêu thích |
 | `is_favorite` | Món nằm trong yêu thích của người dùng (được cộng 0,1 điểm) |
+| `suggested_servings` | Số phần nên ăn (0,5–1). Không loại món theo calo: món có calo 1 phần > 1,15 × calo bữa thì gợi ý ăn bớt (calo bữa ÷ calo 1 phần, làm tròn xuống bội 0,25, ít nhất 0,5); điểm tính theo lượng ăn thật. App hiện "Gợi ý: ăn 0,5 phần (~300 kcal)" và "Ăn món này" gửi `servings` = số này |
 | `decision_probability` | Xác suất mô hình chọn món này; `null` khi `decision_mode = "sql"` |
 | `decision_mode` | `"model"` = Gemini Decision 1 xếp hạng; `"sql"` = giữ thứ tự điểm SQL (mô hình lỗi, không có key, hoặc chỉ có 0–1 ứng viên nên không cần chọn); `null` khi `goal_reached` |
 | `fallback` | `true` = Gemini chat lỗi, `message` là câu mẫu. App có thể hiện ghi chú nhỏ "AI đang gián đoạn" |
@@ -581,7 +582,7 @@ final favs = await supabase.from('user_favorite_recipes').select('recipe_id, cre
 | Ngoài phạm vi | `{ intent }` |
 | Ăn món này | `{ logged_item_id, replayed }` (lượt user: `{ intent: "accept", accepted_recipe_id, meal_type }`) |
 
-`chat_error` (chỉ để theo dõi, app không cần đọc): lý do Gemini chat không trả lời khi `fallback = true`, vd `"timeout"`, `"HTTP 503: … high demand …"` (Google quá tải), `"HTTP 429: …"` (hết hạn mức), `"no key"`, `"ai_busy"` (vượt trần chung), `"invalid_numbers: …"` (AI viết số kcal không có trong dữ liệu → server dùng câu mẫu).
+`chat_error` (chỉ để theo dõi, app không cần đọc): lý do Gemini chat không trả lời khi `fallback = true`, vd `"timeout"`, `"HTTP 503: … high demand …"` (Google quá tải), `"HTTP 429: …"` (hết hạn mức), `"no key"`, `"ai_busy"` (vượt trần chung), `"invalid_numbers: …"` (AI viết số có đơn vị kcal/calo/g/mg/ml… không có trong dữ liệu món → server dùng câu mẫu; áp cho cả gợi ý, cách nấu và dinh dưỡng), `"foreign_dishes: …"` (AI nhắc món khác có trong DB → câu mẫu). Câu người dùng được bọc trong thẻ `<user_message>` khi gửi AI.
 `chat_model` (chỉ để theo dõi): model đã viết câu trả lời — `"omniroute/<model>"` (qua OmniRoute), `"gemini-flash-lite-latest"` (Gemini trực tiếp), `null` (câu mẫu).
 `chat_latency_ms` (chỉ để theo dõi): thời gian (ms) chờ từng nguồn AI, vd `{ "omni": 1820 }` hoặc `{ "omni": 5003, "gemini": 2410 }`; thiếu khóa = không gọi nguồn đó.
 - App chỉ **đọc** và **xóa phiên** của mình; không thêm / sửa / xóa từng tin nhắn (bị RLS chặn). "Xóa lịch sử chat" xóa mọi phiên theo `user_id` (RLS cho phép), không xóa từng phiên lẻ. Chỉ `/recommend-ai` ghi (bằng quyền server, sau khi xác thực user), để dữ liệu nhận/từ chối món dùng hiệu chỉnh mô hình không bị sửa.

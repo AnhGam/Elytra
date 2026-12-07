@@ -35,7 +35,7 @@ Làm sớm ngày 23/11/2026. Đặc tả API cho FE: [api-contract.md](../api-co
 
 ## Quyết định thiết kế
 
-- Giới hạn AI đếm trong DB, hàm `consume_ai_quota` không nhận tham số (app không tự đổi được con số 30), khóa theo user chống gửi song song.
+- Giới hạn AI đếm trong DB, hàm `consume_ai_quota` (từ 07/12/2026 nhận `p_user_id`, chỉ `service_role` gọi; Edge Function truyền id lấy từ JWT, app không tự đổi được con số 30), khóa theo user chống gửi song song.
 - Lỗi DB khi kiểm hạn mức → cho qua (không chặn user), ghi log.
 - Chat ghi bằng `service_role`: dữ liệu nhận/từ chối món dùng hiệu chỉnh mô hình không bị app sửa; user vẫn xóa được cả phiên (quyền riêng tư).
 - Ăn chay chỉ lọc theo danh mục `mon_chay`; các chế độ khác (keto, low-carb) để hướng phát triển (đề cương mục 8).

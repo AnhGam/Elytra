@@ -27,6 +27,22 @@ void main() {
     expect(r.recipes.first.decisionProbability, isNull);
     expect(r.status, BudgetStatus.low);
   });
+  test('suggested_servings: món vượt calo gợi ý ăn bớt phần; thiếu hoặc lạ → 1 phần', () {
+    Map<String, dynamic> withServings(Object? v) => {
+          ...recommendOk,
+          'suggested_recipes': [
+            {...(recommendOk['suggested_recipes'] as List).first as Map, 'suggested_servings': v},
+          ],
+        };
+    SuggestedRecipe first(Object? v) =>
+        (ChatReply.fromJson(withServings(v), meal: MealType.lunch) as RecommendReply).recipes.first;
+    expect(first(0.5).suggestedServings, 0.5);
+    expect(first('0.75').suggestedServings, 0.75);
+    expect(first(null).suggestedServings, 1);
+    expect(first(3).suggestedServings, 1);
+    expect(first(0).suggestedServings, 1);
+    expect(ChatReply.fromJson(recommendOk, meal: MealType.lunch) is RecommendReply, isTrue);
+  });
   test('goal_reached và gợi ý rỗng ra kind khác nhau', () {
     final g = AssistantTurn.fromReply(
         ChatReply.fromJson(goalReached, meal: MealType.dinner),
