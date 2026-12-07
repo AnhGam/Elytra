@@ -98,7 +98,12 @@ class BodyInfoDraft extends ChangeNotifier {
 
   void setActivity(ActivityLevel value) => _update(() => _activity = value);
 
+  /// Lý do mục tiêu không chọn được với chiều cao / cân nặng hiện tại (null = chọn được)
+  String? blockedReason(Goal goal) =>
+      goalBlockedReason(goal, _heightCm, _weightKg);
+
   void setGoal(Goal value) => _update(() {
+    if (blockedReason(value) != null) return;
     final changed = value != _goal;
     _goal = value;
     if (value == Goal.maintain) {
@@ -135,6 +140,12 @@ class BodyInfoDraft extends ChangeNotifier {
   /// (giảm: cân nặng − 5 kg, tăng: cân nặng + 5 kg, rồi kẹp vào khoảng hợp lệ).
   /// Áp dụng như nhau cho Giảm cân và Tăng cân.
   void _fitTargetIntoRange() {
+    // Mục tiêu đã chọn không còn đạt được (vd. quay lại bước 2 giảm cân nặng) → bỏ chọn, chọn lại ở bước 4
+    if (_goal != null && blockedReason(_goal!) != null) {
+      _goal = null;
+      _targetWeightKg = null;
+      return;
+    }
     final r = targetRange;
     if (r == null || _targetWeightKg == null) return;
     _targetWeightKg = r.initial;

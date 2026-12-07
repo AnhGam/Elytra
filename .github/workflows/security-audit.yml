@@ -67,3 +67,7 @@ jobs:
       - name: Static Analysis
         working-directory: app
         run: flutter analyze
+
+      - name: Unit & Widget Tests
+        working-directory: app
+        run: flutter test

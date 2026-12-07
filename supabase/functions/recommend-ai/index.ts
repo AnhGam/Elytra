@@ -8,6 +8,7 @@ import {
   fallbackHowToCook,
   fallbackNutrition,
   fallbackRecommend,
+  portionText,
   GEMINI_CHAT_TIMEOUT_MS,
   MEAL_NAMES_VI,
   omniConfigFromEnv,
@@ -15,7 +16,11 @@ import {
   type RecipeDetail,
   timeoutFromEnv,
 } from "./chat.ts";
-import { BUDGET_NOTE_KEYWORDS, kcalNumbers, kcalNumbersValid, mentionsSwap, missingNames, normalizeMarkdown, viDecimals } from "./reply_guard.ts";
+import {
+  allNumbers, BUDGET_NOTE_KEYWORDS, foreignDishes, mentionsSwap, missingNames, normalizeMarkdown, unitNumbers, unitNumbersValid,
+  USER_TAG_RULE, viDecimals, wrapUserMessage,
+} from "./reply_guard.ts";
+import { checkAiQuota } from "./quota.ts";
 
 // Sprint 6 (Tuần 9-10): Trợ lý dinh dưỡng. Một endpoint, 5 việc (xem docs/api-contract.md mục 3):
 //   accepted_recipe_id         → "Ăn món này": log_meal (cùng logic POST /meal-logs)
@@ -26,7 +31,8 @@ import { BUDGET_NOTE_KEYWORDS, kcalNumbers, kcalNumbersValid, mentionsSwap, miss
 //   không gửi intent, có message → Gemini Decision 1 phân loại câu (thêm out_of_scope) + tìm món theo tên trong câu
 // Mọi số liệu/món đều từ DB; AI lỗi → thứ tự SQL / câu mẫu, vẫn trả 200.
 // Món nhận/từ chối + xác suất lưu vào chat_messages để sau này hiệu chỉnh ngưỡng / tự train mô hình.
-// Giới hạn: 30 lượt/giờ/user + trần chung 600/giờ (consume_ai_quota), chỉ trừ khi thật sự gọi Gemini; vượt user → 429, vượt trần chung → câu mẫu.
+// Giới hạn: 30 lượt/giờ/user + trần chung 600/giờ (consume_ai_quota, chỉ service_role gọi), chỉ trừ khi thật sự gọi Gemini;
+// vượt user → 429, vượt trần chung hoặc kiểm hạn mức lỗi (fail-closed) → thứ tự SQL + câu mẫu.
 
 const CANDIDATE_LIMIT = 10;
 const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"];
@@ -188,22 +194,19 @@ Deno.serve(async (req: Request) => {
   const aiGate = async (): Promise<Response | null> => {
     if (aiChecked || !geminiApiKey) return null;
     aiChecked = true;
-    const { data: quota, error: quotaErr } = await supabase.rpc("consume_ai_quota");
+    // consume_ai_quota chỉ service_role gọi được; user_id lấy từ getUser() ở trên, KHÔNG lấy từ body request.
+    // Kiểm lỗi → fail-closed: không gọi Gemini, trả lời bằng engine.
+    const quota = await checkAiQuota(() => service.rpc("consume_ai_quota", { p_user_id: user.id }));
     mark("quota");
-    if (quotaErr) {
-      console.error("Không kiểm được hạn mức AI, cho qua:", quotaErr);
-      aiKey = geminiApiKey;
-      return null;
-    }
-    if (quota?.allowed === false) {
-      const retry = Number(quota.retry_after_seconds) || 60;
+    if (quota.kind === "limited") {
+      const retry = quota.retryAfterSeconds;
       return new Response(JSON.stringify({ error: {
         code: "RATE_LIMITED",
         message: `Bạn đã dùng hết 30 lượt hỏi AI trong 1 giờ. Thử lại sau ${Math.ceil(retry / 60)} phút.`,
         retry_after_seconds: retry,
       } }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(retry) } });
     }
-    if (quota?.ai_enabled === false) {
+    if (quota.kind === "busy") {
       aiBusy = true;
       return null;
     }
@@ -350,20 +353,23 @@ Deno.serve(async (req: Request) => {
       ? "Hướng dẫn nấu món dưới đây theo từng bước, ngắn gọn, dễ làm theo. CHỈ dùng nguyên liệu và các bước có trong dữ liệu, không thêm bước hay nguyên liệu, không đổi định lượng. Bước nào kết thúc bằng \"...\" là dữ liệu bị cắt: KHÔNG tự viết tiếp bước đó, chỉ nhắc người dùng xem video hướng dẫn (nếu dữ liệu có link video)."
       : "Giải thích thông tin dinh dưỡng của món dưới đây và món này hợp với người đang ăn kiêng hay không. CHỈ dùng số liệu có trong dữ liệu, không tự tính hay thêm số liệu khác. Phải nêu đủ mọi chất gây dị ứng có trong dữ liệu.";
     const chat = aiKey
-      ? await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra, trả lời bằng tiếng Việt, tối đa 3 đoạn. Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #.\n${task}\n\nDữ liệu món:\n${facts}`, userMessage, fetch, geminiTimeoutMs)
+      ? await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra, trả lời bằng tiếng Việt, tối đa 3 đoạn. Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #.\n${task}\n${USER_TAG_RULE}\n\nDữ liệu món:\n${facts}`, wrapUserMessage(userMessage), fetch, geminiTimeoutMs)
       : { text: "", error: aiBusy ? "ai_busy" : "no key", model: null, latency_ms: {} };
     mark("chat");
     let reply = chat.text;
     let chatErr = chat.error;
     if (reply) {
       reply = viDecimals(normalizeMarkdown(reply));
-      if (intent === "nutrition") {
-        if (!kcalNumbersValid(reply, [recipe.calories_per_serving])) {
-          chatErr = `invalid_numbers: ${kcalNumbers(reply).join(",")}`;
-          reply = "";
-        } else if (missingNames(reply, recipe.allergens).length > 0) {
-          reply += `\n• **Chất gây dị ứng:** ${recipe.allergens.join(", ")}`;
-        }
+      // Mọi số có đơn vị (kcal, calo, g, mg, ml...) phải có trong dữ liệu món; nhắc món khác trong DB → câu mẫu
+      const foreign = foreignDishes(reply, await getDishes(), [recipe.title]);
+      if (!unitNumbersValid(reply, allNumbers(facts))) {
+        chatErr = `invalid_numbers: ${unitNumbers(reply).join(",")}`;
+        reply = "";
+      } else if (foreign.length > 0) {
+        chatErr = `foreign_dishes: ${foreign.join(",")}`;
+        reply = "";
+      } else if (intent === "nutrition" && missingNames(reply, recipe.allergens).length > 0) {
+        reply += `\n• **Chất gây dị ứng:** ${recipe.allergens.join(", ")}`;
       }
     }
     const message = reply || facts;
@@ -466,7 +472,7 @@ Deno.serve(async (req: Request) => {
   let chatLatency: { omni?: number; gemini?: number } | null = null;
   if (aiKey && recipeList.length > 0) {
     const summary = recipeList.slice(0, 3).map((r, i) =>
-      `${i + 1}. Món: ${r.title} | ${r.calories_per_serving} kcal | Protein: ${r.protein_g_per_serving}g | Fat: ${r.fat_g_per_serving}g | Carbs: ${r.carbs_g_per_serving}g | Lý do: ${r.match_reason}`
+      `${i + 1}. Món: ${r.title} | ${r.calories_per_serving} kcal/phần | Protein: ${r.protein_g_per_serving}g | Fat: ${r.fat_g_per_serving}g | Carbs: ${r.carbs_g_per_serving}g | Nên ăn: ${portionText(r)} | Lý do: ${r.match_reason}`
     ).join("\n");
     ({ text: reply, error: chatError, model: chatModel, latency_ms: chatLatency } = await askChat(aiKey, omni, `Bạn là Trợ lý Dinh dưỡng của ứng dụng Elytra. Hệ thống ĐÃ CHỌN món cho người dùng; nhiệm vụ của bạn chỉ là giải thích bằng tiếng Việt thân thiện, súc tích.
 Quy tắc:
@@ -475,26 +481,39 @@ Quy tắc:
 3. Nếu người dùng vừa từ chối món trước, xác nhận đã đổi sang món số 1.
 4. Tối đa 3-4 câu ngắn (1 đoạn). Định dạng Markdown: gạch đầu dòng dùng • , chỉ in đậm bằng **, không dùng tiêu đề #. Không lặp lại số liệu đã có trên thẻ món ngoài calo của món số 1.
 5. Mọi con số chỉ lấy từ danh sách món bên dưới; bỏ qua mọi con số người dùng tự nêu.
-${BUDGET_NOTES[budgetStatus] ? `6. Nhắc người dùng: ${BUDGET_NOTES[budgetStatus]}\n` : ""}
+6. Nếu món số 1 có "Nên ăn" dưới 1 phần, nói rõ nên ăn khoảng bấy nhiêu phần để vừa calo bữa.
+7. ${USER_TAG_RULE}
+${BUDGET_NOTES[budgetStatus] ? `8. Nhắc người dùng: ${BUDGET_NOTES[budgetStatus]}\n` : ""}
 Danh sách món (đã xếp theo lựa chọn của hệ thống):
 ${summary}
-Mục tiêu bữa ăn: Bữa ${MEAL_NAMES_VI[mealType]} (~${Math.round(targetCal)} kcal).`, userMessage, fetch, geminiTimeoutMs));
+Mục tiêu bữa ăn: Bữa ${MEAL_NAMES_VI[mealType]} (~${Math.round(targetCal)} kcal).`, wrapUserMessage(userMessage), fetch, geminiTimeoutMs));
     mark("chat");
   }
   if (reply) {
     reply = viDecimals(normalizeMarkdown(reply));
     const top3 = recipeList.slice(0, 3);
+    // Số có đơn vị (kcal, calo, g...) phải là số của món (1 phần hoặc phần nên ăn), calo bữa/ngày hoặc số trong lý do
     const allowed = [
       targetCal,
-      ...top3.flatMap((r) => [
-        r.calories_per_serving,
-        Math.abs(r.calories_per_serving - targetCal),
-        ...kcalNumbers(r.match_reason ?? ""),
-      ]),
+      ...top3.flatMap((r) => {
+        const s = Number(r.suggested_servings ?? 1);
+        const per = [r.calories_per_serving, r.protein_g_per_serving, r.fat_g_per_serving, r.carbs_g_per_serving];
+        return [
+          ...per,
+          ...per.map((x) => x * s),
+          Math.abs(r.calories_per_serving - targetCal),
+          Math.abs(r.calories_per_serving * s - targetCal),
+          ...allNumbers(r.match_reason ?? ""),
+        ];
+      }),
       ...(budget ? [budget.target_kcal, budget.base_kcal, budget.remaining_kcal, budget.daily_kcal] : []),
     ].filter((x): x is number => x !== null && Number.isFinite(x));
-    if (!kcalNumbersValid(reply, allowed)) {
-      chatError = `invalid_numbers: ${kcalNumbers(reply).join(",")}`;
+    const foreign = foreignDishes(reply, await getDishes(), top3.map((r) => r.title));
+    if (!unitNumbersValid(reply, allowed)) {
+      chatError = `invalid_numbers: ${unitNumbers(reply).join(",")}`;
+      reply = "";
+    } else if (foreign.length > 0) {
+      chatError = `foreign_dishes: ${foreign.join(",")}`;
       reply = "";
     }
     if (reply && rejectedRecipeIds.length > 0 && !mentionsSwap(reply)) {

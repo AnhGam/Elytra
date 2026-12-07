@@ -51,6 +51,10 @@ Deno.serve(async (req: Request) => {
     global: { headers: authHeader ? { Authorization: authHeader } : {} },
   });
 
+  // Từ 07/12/2026 hàm SQL chỉ cấp cho authenticated (app tự tính bằng Dart trước khi đăng nhập) → bắt buộc đăng nhập
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return fail(401, "UNAUTHORIZED", "Cần đăng nhập");
+
   const { gender, age, height_cm, weight_kg, activity_level, goal } = body;
   const { data: r, error } = await supabase.rpc("calculate_nutrition_targets", {
     p_gender: gender, p_age: age, p_height_cm: height_cm, p_weight_kg: weight_kg,
@@ -72,8 +76,6 @@ Deno.serve(async (req: Request) => {
 
   let saved = false;
   if (body.save_to_profile === true) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return fail(401, "UNAUTHORIZED", "Cần đăng nhập để lưu hồ sơ");
     const { error: saveError } = await supabase.from("profiles").update({
       gender, age, height_cm, weight_kg, activity_level, goal,
       bmi: r.bmi, bmr: r.bmr, tdee: r.tdee, target_calories: r.target_calories,

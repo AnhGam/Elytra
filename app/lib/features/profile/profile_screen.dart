@@ -180,7 +180,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               : () => showEditNameSheet(context, current: name, repo: _repo),
         ),
         const SizedBox(height: 16),
-        if (failed || profile == null)
+        // Mất mạng mà còn hồ sơ lưu trên máy thì vẫn hiện số
+        if (profile == null)
           _BodyLoadError(
             onRetry: () => catalog.refresh().catchError((Object _) {}),
           )

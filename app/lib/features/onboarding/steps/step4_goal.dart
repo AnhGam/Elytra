@@ -72,6 +72,7 @@ class Step4Goal extends StatelessWidget {
           _GoalCard(
             option: option,
             selected: draft.goal == option.goal,
+            blockedReason: draft.blockedReason(option.goal),
             onTap: () => draft.setGoal(option.goal),
           ),
           const SizedBox(height: 12),
@@ -120,81 +121,88 @@ class _GoalCard extends StatelessWidget {
   const _GoalCard({
     required this.option,
     required this.selected,
+    required this.blockedReason,
     required this.onTap,
   });
 
   final _GoalOption option;
   final bool selected;
+  final String? blockedReason; // khác null → thẻ mờ, không bấm được
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = option.theme;
+    final blocked = blockedReason != null;
     return Semantics(
       button: true,
+      enabled: !blocked,
       selected: selected,
-      child: Material(
-        color: selected ? t.background : AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: selected ? t.accent : AppColors.outline),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(17),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Ô icon 40x40 bo 12
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: selected ? t.accent : AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
+      child: Opacity(
+        opacity: blocked ? 0.5 : 1,
+        child: Material(
+          color: selected ? t.background : AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: selected ? t.accent : AppColors.outline),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: blocked ? null : onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(17),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Ô icon 40x40 bo 12
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: selected ? t.accent : AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      option.icon,
+                      size: 20,
+                      color: selected ? Colors.white : AppColors.textSecondary,
+                    ),
                   ),
-                  child: Icon(
-                    option.icon,
-                    size: 20,
-                    color: selected ? Colors.white : AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        option.title,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: selected ? t.text : AppColors.textPrimary,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          option.title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: selected ? t.text : AppColors.textPrimary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        option.subtitle,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted, // mô tả luôn màu xám
+                        const SizedBox(height: 2),
+                        Text(
+                          blockedReason ?? option.subtitle,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMuted, // mô tả luôn màu xám
+                          ),
                         ),
-                      ),
-                      // Phần gợi ý chỉ mở ra khi thẻ được chọn
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 200),
-                        alignment: Alignment.topCenter,
-                        child: selected
-                            ? _hint(t)
-                            : const SizedBox(width: double.infinity),
-                      ),
-                    ],
+                        // Phần gợi ý chỉ mở ra khi thẻ được chọn
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 200),
+                          alignment: Alignment.topCenter,
+                          child: selected
+                              ? _hint(t)
+                              : const SizedBox(width: double.infinity),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (selected) Icon(Icons.check, size: 20, color: t.text),
-              ],
+                  if (selected) Icon(Icons.check, size: 20, color: t.text),
+                ],
+              ),
             ),
           ),
         ),

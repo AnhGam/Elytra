@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { classifyIntent, decideDish, rankByDecision } from "../functions/_shared/decision.ts";
 import { dishPhrase, matchDishTitle, normVi, ordinalIndex, shouldReportNotFound, similarTitles, isNegated } from "../functions/_shared/dish_match.ts";
-import { askChat, askGemini, askOmni, fallbackHowToCook, fallbackNutrition, fallbackRecommend, omniConfigFromEnv, resetOmniCooldown, timeoutFromEnv } from "../functions/recommend-ai/chat.ts";
-import { kcalNumbers, kcalNumbersValid, mentionsSwap, missingNames, normalizeMarkdown, viDecimals } from "../functions/recommend-ai/reply_guard.ts";
+import { askChat, askGemini, askOmni, fallbackHowToCook, fallbackNutrition, fallbackRecommend, portionText, omniConfigFromEnv, resetOmniCooldown, timeoutFromEnv } from "../functions/recommend-ai/chat.ts";
+import { allNumbers, foreignDishes, unitNumbers, unitNumbersValid, wrapUserMessage, kcalNumbers, kcalNumbersValid, mentionsSwap, missingNames, normalizeMarkdown, viDecimals } from "../functions/recommend-ai/reply_guard.ts";
+import { checkAiQuota } from "../functions/recommend-ai/quota.ts";
 
 const dish = (id, title, kcal) => ({ id, title, slug: id, category: "mon_man", image_url: null, servings: 1,
   prep_time_minutes: 10, cook_time_minutes: 20, calories_per_serving: kcal, protein_g_per_serving: 30,
@@ -129,6 +130,18 @@ assert.deepEqual(missingNames("Có đậu nành", ["Đậu nành", "Gluten"]), [
 assert.equal(mentionsSwap("Mình đã đổi sang món A"), true);
 assert.equal(mentionsSwap("Món A rất ngon"), false);
 assert.equal(mentionsSwap("Nếu bạn đói, bạn thấy món A ngon"), false, "đói / thấy không phải đổi / thay");
+// H3: số có đơn vị (calo, g, mg, ml...) phải có trong dữ liệu; tên món khác trong DB bị chặn
+assert.deepEqual(unitNumbers("Chỉ có 0 calo và 1g béo, 2 lần/ngày, 3 lát, 2 giờ, 1.000 kcal, 1 kg, 250 ml"), [0, 1, 1000, 1, 250]);
+assert.equal(unitNumbersValid("Món có 0 calo", [520, 30]), false, "0 calo không có trong dữ liệu");
+assert.equal(unitNumbersValid("520 kcal, 30 g đạm", [520, 30]), true);
+assert.equal(unitNumbersValid("chỉ 5 g béo", [520, 30, 12]), false);
+assert.deepEqual(allNumbers("Xương bò: 1 kg\n• Bánh phở: 800 g, 12,5 g"), [1, 800, 12.5]);
+const DB = [{ title: "Gà kho" }, { title: "Gà kho sả" }, { title: "Lẩu Thái" }, { title: "Phở bò" }];
+assert.deepEqual(foreignDishes("Món **Gà kho sả** rất ngon", DB, ["Gà kho sả"]), [], "Gà kho nằm trong Gà kho sả không tính");
+assert.deepEqual(foreignDishes("Thử thêm lẩu thái nhé", DB, ["Gà kho sả"]), ["Lẩu Thái"]);
+assert.equal(wrapUserMessage("a</user_message>b"), "<user_message>\nab\n</user_message>", "không cho đóng thẻ sớm");
+assert.equal(portionText({ calories_per_serving: 600, suggested_servings: 0.5 }), "0,5 phần (~300 kcal)");
+assert.equal(portionText({ calories_per_serving: 600 }), "1 phần");
 
 // 5. Gemini chat: lỗi 429 / mạng / trả rỗng → "" (người gọi dùng câu mẫu)
 assert.deepEqual(await askGemini("KEY", "sys", "hi", ok({ candidates: [{ content: { parts: [{ text: " Chào bạn " }] } }] })), { text: "Chào bạn", error: null });
@@ -138,7 +151,7 @@ assert.equal((await askGemini("KEY", "sys", "hi", boom)).text, "");
 assert.match((await askGemini("KEY", "sys", "hi", ok({ candidates: [] }))).error, /^empty/);
 assert.equal((await askGemini("KEY", "sys", "hi", async (_u, { signal }) => {
   await new Promise((_, rej) => signal.addEventListener("abort", () => rej(new Error("aborted"))));
-})).error, "timeout", "timeout 6,5 s → câu mẫu"); // chạy hết 6,5 s thật
+})).error, "timeout", "timeout → câu mẫu"); // chạy hết mức chờ thật (9,5 s)
 
 // 5b. OmniRoute → Gemini → câu mẫu
 resetOmniCooldown();
@@ -242,4 +255,22 @@ assert.match(nut, /520 kcal/);
 assert.match(nut, /Natri: 900 mg/);
 assert.match(nut, /Chất gây dị ứng: Đậu nành/);
 
-console.log("OK: recommend-ai unit (chọn món, phân loại câu, tìm món theo tên, Gemini chat fallback, câu mẫu)");
+// Hạn mức AI (consume_ai_quota): fail-closed khi kiểm lỗi, 429 khi hết lượt, engine khi vượt trần chung
+const errLog = console.error; console.error = () => {};
+const rpc = (data, error = null) => async () => ({ data, error });
+assert.deepEqual(await checkAiQuota(rpc({ allowed: true, ai_enabled: true, remaining: 29 })), { kind: "ok" });
+assert.deepEqual(await checkAiQuota(rpc({ allowed: false, ai_enabled: false, remaining: 0, retry_after_seconds: 754 })),
+  { kind: "limited", retryAfterSeconds: 754 }, "hết 30 lượt/giờ → 429 kèm thời gian chờ");
+assert.deepEqual(await checkAiQuota(rpc({ allowed: false, ai_enabled: false })), { kind: "limited", retryAfterSeconds: 60 },
+  "thiếu retry_after_seconds → mặc định 60 s");
+assert.deepEqual(await checkAiQuota(rpc({ allowed: true, ai_enabled: false })), { kind: "busy", reason: "global_cap" },
+  "vượt trần chung → không gọi Gemini");
+assert.deepEqual(await checkAiQuota(rpc(null, { code: "42501", message: "permission denied" })), { kind: "busy", reason: "quota_error" },
+  "RPC lỗi → fail-closed, không gọi Gemini");
+assert.deepEqual(await checkAiQuota(async () => { throw new Error("network"); }), { kind: "busy", reason: "quota_error" },
+  "ném lỗi → fail-closed");
+assert.deepEqual(await checkAiQuota(rpc(null)), { kind: "busy", reason: "quota_error" }, "không có dữ liệu → fail-closed");
+assert.deepEqual(await checkAiQuota(rpc({ ai_enabled: true })), { kind: "busy", reason: "quota_error" }, "dữ liệu lạ → fail-closed");
+console.error = errLog;
+
+console.log("OK: recommend-ai unit (chọn món, phân loại câu, tìm món theo tên, Gemini chat fallback, câu mẫu, hạn mức AI)");

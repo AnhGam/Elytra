@@ -7,7 +7,7 @@ Nguồn sự thật: `supabase/migrations/` (DB, RPC, RLS) và `supabase/functio
 
 | Loại | Tên | Cần đăng nhập | Dùng để | Mục |
 | --- | --- | --- | --- | --- |
-| Edge Function | `POST /calculate-bmr-tdee` | Không (trừ khi lưu hồ sơ) | Tính BMI/BMR/TDEE/calo mục tiêu | 1 |
+| Edge Function | `POST /calculate-bmr-tdee` | Có | Tính BMI/BMR/TDEE/calo mục tiêu | 1 |
 | Edge Function | `POST /recommend-ai` | Có | Chat AI: gợi ý món, đổi món, ăn món, hỏi cách nấu, hỏi dinh dưỡng | 2 |
 | Edge Function | `/meal-logs` (POST, GET, PATCH, DELETE) | Có | Nhật ký bữa ăn, Dashboard, lịch sử | 3 |
 | RPC | `search_recipes` | Không | Tìm/lọc/sắp xếp/phân trang món | 4.1 |
@@ -100,8 +100,8 @@ RPC / bảng:    qua supabase-flutter: supabase.rpc(...), supabase.from(...)
 
 Số liệu lấy từ RPC `calculate_nutrition_targets` (nguồn công thức duy nhất; `NutritionCalculator` trong app cho kết quả giống hệt). Hiện app tự tính và ghi thẳng vào `profiles`, chưa gọi endpoint này.
 
-- Không cần đăng nhập nếu chỉ tính.
-- `save_to_profile: true`: tính và lưu vào `profiles` của người đang đăng nhập (bắt buộc có `Authorization`).
+- Bắt buộc đăng nhập (`Authorization: Bearer <access_token>`), thiếu → 401. Trước khi đăng nhập app tự tính bằng `NutritionCalculator` (Dart).
+- `save_to_profile: true`: tính và lưu vào `profiles` của người đang đăng nhập. Ghi `profiles` từ app cũng được DB tự tính lại (trigger `trg_profiles_compute_targets`).
 
 ### Request
 
@@ -254,7 +254,7 @@ Mọi response đều có `session_id`, `intent`, `status`, `message`. Phần c�
       "image_url": "https://…", "servings": 4, "prep_time_minutes": 20, "cook_time_minutes": 25,
       "calories_per_serving": 510.6, "protein_g_per_serving": 51.2, "fat_g_per_serving": 5.7, "carbs_g_per_serving": 63.3,
       "score": 0.83, "match_reason": "Giàu protein (51.2g), phù hợp phục hồi cơ bắp",
-      "is_favorite": false, "decision_probability": 0.47
+      "is_favorite": false, "decision_probability": 0.47, "suggested_servings": 1
     }
   ],
   "rejected_recipe_ids": [],
@@ -269,6 +269,7 @@ Mọi response đều có `session_id`, `intent`, `status`, `message`. Phần c�
 | `match_reason` | Lý do do engine SQL viết (không phải AI), dùng làm dòng phụ trên thẻ món |
 | `score` | 0–1. 0,40 × độ khớp calo bữa + 0,30 × độ khớp đạm + 0,15 × chất béo (chỉ trừ khi vượt mức béo của bữa) + 0,15 × thời gian nấu, +0,10 nếu là món yêu thích |
 | `is_favorite` | Món nằm trong yêu thích của người dùng (được cộng 0,1 điểm) |
+| `suggested_servings` | Số phần nên ăn (0,5–1). Không loại món theo calo: món có calo 1 phần > 1,15 × calo bữa thì gợi ý ăn bớt (calo bữa ÷ calo 1 phần, làm tròn xuống bội 0,25, ít nhất 0,5); điểm tính theo lượng ăn thật. App hiện "Gợi ý: ăn 0,5 phần (~300 kcal)" và "Ăn món này" gửi `servings` = số này |
 | `decision_probability` | Xác suất mô hình chọn món này; `null` khi `decision_mode = "sql"` |
 | `decision_mode` | `"model"` = Gemini Decision 1 xếp hạng; `"sql"` = giữ thứ tự điểm SQL (mô hình lỗi, không có key, hoặc chỉ có 0–1 ứng viên nên không cần chọn); `null` khi `goal_reached` |
 | `fallback` | `true` = Gemini chat lỗi, `message` là câu mẫu. App có thể hiện ghi chú nhỏ "AI đang gián đoạn" |
@@ -317,7 +318,7 @@ Mọi response đều có `session_id`, `intent`, `status`, `message`. Phần c�
 | 429 | `RATE_LIMITED` | | Quá 30 lượt hỏi AI trong 1 giờ. Chỉ tính request thật sự gọi AI (lỗi 400/404, "Ăn món này", đã đủ calo thì không tính). Body có `retry_after_seconds`, header `Retry-After`. App hiện thông báo trong `message` và khóa nút gửi tới hết thời gian |
 
 AI (Gemini) lỗi **không** phải lỗi API: luôn xử lý bằng `fallback` / `decision_mode`.
-Cả app vượt **600 lượt AI/giờ** (trần chung chống spam bằng nhiều tài khoản): vẫn trả 200, `decision_mode: "sql"`, `fallback: true`, lịch sử chat ghi `chat_error: "ai_busy"`.
+Cả app vượt **600 lượt AI/giờ** (trần chung chống spam bằng nhiều tài khoản), hoặc server không kiểm được hạn mức (lỗi DB: không gọi AI, fail-closed): vẫn trả 200, `decision_mode: "sql"`, `fallback: true`, lịch sử chat ghi `chat_error: "ai_busy"`.
 
 ### 2.7 Gọi từ Flutter
 
@@ -581,7 +582,7 @@ final favs = await supabase.from('user_favorite_recipes').select('recipe_id, cre
 | Ngoài phạm vi | `{ intent }` |
 | Ăn món này | `{ logged_item_id, replayed }` (lượt user: `{ intent: "accept", accepted_recipe_id, meal_type }`) |
 
-`chat_error` (chỉ để theo dõi, app không cần đọc): lý do Gemini chat không trả lời khi `fallback = true`, vd `"timeout"`, `"HTTP 503: … high demand …"` (Google quá tải), `"HTTP 429: …"` (hết hạn mức), `"no key"`, `"ai_busy"` (vượt trần chung), `"invalid_numbers: …"` (AI viết số kcal không có trong dữ liệu → server dùng câu mẫu).
+`chat_error` (chỉ để theo dõi, app không cần đọc): lý do Gemini chat không trả lời khi `fallback = true`, vd `"timeout"`, `"HTTP 503: … high demand …"` (Google quá tải), `"HTTP 429: …"` (hết hạn mức), `"no key"`, `"ai_busy"` (vượt trần chung), `"invalid_numbers: …"` (AI viết số có đơn vị kcal/calo/g/mg/ml… không có trong dữ liệu món → server dùng câu mẫu; áp cho cả gợi ý, cách nấu và dinh dưỡng), `"foreign_dishes: …"` (AI nhắc món khác có trong DB → câu mẫu). Câu người dùng được bọc trong thẻ `<user_message>` khi gửi AI.
 `chat_model` (chỉ để theo dõi): model đã viết câu trả lời — `"omniroute/<model>"` (qua OmniRoute), `"gemini-flash-lite-latest"` (Gemini trực tiếp), `null` (câu mẫu).
 `chat_latency_ms` (chỉ để theo dõi): thời gian (ms) chờ từng nguồn AI, vd `{ "omni": 1820 }` hoặc `{ "omni": 5003, "gemini": 2410 }`; thiếu khóa = không gọi nguồn đó.
 - App chỉ **đọc** và **xóa phiên** của mình; không thêm / sửa / xóa từng tin nhắn (bị RLS chặn). "Xóa lịch sử chat" xóa mọi phiên theo `user_id` (RLS cho phép), không xóa từng phiên lẻ. Chỉ `/recommend-ai` ghi (bằng quyền server, sau khi xác thực user), để dữ liệu nhận/từ chối món dùng hiệu chỉnh mô hình không bị sửa.
@@ -665,7 +666,7 @@ final imageUrl = supabase.storage.from('user-recipe-images').getPublicUrl(path);
 
 Không cần đăng nhập. Chỉ món user đóng góp đã duyệt, mới duyệt trước. Mỗi dòng: `id, title, slug, image_url, category, servings, prep_time_minutes, cook_time_minutes, difficulty, calories_per_serving, protein_g_per_serving, fat_g_per_serving, carbs_g_per_serving, author_name, submitted_at, total_count`.
 
-- `author_name` = `profiles.full_name`; chưa đặt tên → `"Người dùng Elytra"`. **Không bao giờ trả email.**
+- `author_name` = `profiles.full_name`; chưa đặt tên hoặc tên có dạng email (chứa `@`) → `"Người dùng Elytra"` (hàm `safe_author_name`, dùng chung cho `admin_list_pending_recipes`). **Không bao giờ trả email.** Khi đăng ký, app gửi tên hiển thị vào `user_metadata.full_name`; trigger tạo hồ sơ không lấy email làm tên.
 - Chi tiết món: đọc như món thường (bảng `recipes` / `search_recipes`); món cộng đồng đã duyệt cũng xuất hiện trong tìm kiếm và gợi ý.
 
 ---
@@ -727,5 +728,5 @@ Ràng buộc `admin_save_ingredient` (`VALIDATION_ERROR`, `hint` = trường): t
 7. **Món mới tạo** mặc định **chưa duyệt**, không hiện ra cho app tới khi được duyệt. `is_verified` luôn bằng `status = 'approved'` (tự đồng bộ).
 8. **Cộng đồng:** món bị từ chối sửa rồi gửi lại được; món đã duyệt không sửa/xóa được; tối đa 5 món mới/ngày; ảnh ≤ 5 MB JPG/PNG/WebP; 2–40 nguyên liệu; tên tác giả hiện `full_name` hoặc "Người dùng Elytra", không lộ email.
 9. **Admin:** giao diện trong app Flutter; quyền kiểm trong DB; admin không sửa nội dung món; AI chấm sẵn nhưng admin duyệt 100% tới khi đo xong bộ ~100 món gắn nhãn.
-10. **Giới hạn AI:** 30 lượt/giờ/user + trần chung 600 lượt/giờ cả app cho `/recommend-ai`; chỉ trừ lượt khi thật sự gọi Gemini; đếm trong DB (bảng `ai_usage`, app không đọc/ghi được); vượt của user → 429, vượt trần chung → câu mẫu.
+10. **Giới hạn AI:** 30 lượt/giờ/user + trần chung 600 lượt/giờ cả app cho `/recommend-ai`; chỉ trừ lượt khi thật sự gọi Gemini; đếm trong DB (bảng `ai_usage` và RPC `consume_ai_quota(p_user_id)`, chỉ `service_role` gọi được; app không đọc/ghi/gọi được); vượt của user → 429, vượt trần chung hoặc kiểm hạn mức lỗi → câu mẫu.
 11. **Sở thích + chất béo:** `dietary_preference` chỉ `none` / `vegetarian` (chay → chỉ `mon_chay`); gợi ý chấm thêm chất béo theo phần còn lại của bữa (đề cương).

@@ -159,6 +159,7 @@ class SuggestedRecipe {
     this.matchReason,
     this.isFavorite = false,
     this.decisionProbability,
+    this.suggestedServings = 1,
   });
 
   /// Thẻ khôi phục từ catalog: không có lý do gợi ý, chưa biết yêu thích.
@@ -195,6 +196,11 @@ class SuggestedRecipe {
       matchReason: _str(j['match_reason']),
       isFavorite: j['is_favorite'] == true,
       decisionProbability: _numOrNull(j['decision_probability']),
+      // Server gợi ý ăn bớt phần khi món vượt calo bữa (0,5–1); thiếu hoặc lạ → 1 phần
+      suggestedServings: switch (_numOrNull(j['suggested_servings'])) {
+        final s? when s >= 0.25 && s <= 1 => s,
+        _ => 1,
+      },
     );
   }
 
@@ -211,6 +217,7 @@ class SuggestedRecipe {
   final String? matchReason;
   final bool isFavorite;
   final double? decisionProbability;
+  final double suggestedServings;
 
   int get totalMinutes => prepMinutes + cookMinutes;
 }

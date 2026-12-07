@@ -91,3 +91,25 @@ node supabase/scripts/test_community_admin_e2e.mjs
 - [ ] Không có sao lưu tự động của Supabase trên gói miễn phí → dự án tự sao lưu hằng tuần (mục Sao lưu).
 - [ ] Dự án bị tạm dừng nếu 7 ngày không có truy vấn.
 - [ ] Hạn mức Gemini miễn phí chưa công bố rõ, app tự chuyển sang câu mẫu khi hết hoặc lỗi.
+
+## Build APK (GitHub Actions `android-apk.yml`)
+
+- **PR vào `main`**: build kiểm tra, tải APK ở tab Actions → Artifacts (14 ngày).
+- **Push `main`**: cập nhật Release `nightly` (pre-release) với APK mới nhất.
+- **Tag `v*`** (vd `git tag v1.0.0 && git push origin v1.0.0`): Release chính thức, `versionName` = số trong tag.
+- `versionCode` = `github.run_number` (luôn tăng → cài đè được bản cũ).
+- 2 file mỗi lần build: `elytra-<ver>-universal.apk` (mọi máy) và `elytra-<ver>-arm64-v8a.apk` (máy 64-bit, nhẹ hơn).
+- `env.json` tạo lúc build từ secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`. Hai giá trị này là thông tin công khai (vẫn đọc được từ APK); bảo mật dựa vào RLS, không dựa vào việc giấu key.
+- Ký app: secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` (alias cố định `elytra`). Bản gốc keystore + mật khẩu giữ ngoài repo (người phụ trách: Minh Anh). **Mất keystore = không cập nhật đè app được nữa.** Build trên máy không có `android/key.properties` thì release ký bằng debug key.
+- Đổi keystore: `base64 -w0 file.jks | gh secret set ANDROID_KEYSTORE_BASE64` và đặt lại 2 secret mật khẩu.
+
+### Việc còn lại: bật R8 (thu gọn code)
+
+`isMinifyEnabled`/`isShrinkResources` đang tắt (`app/android/app/build.gradle.kts`). Trước khi bật, build bản có R8 rồi thử trên **máy Android thật** đủ các luồng sau, không được crash hay lỗi im lặng:
+1. Mở app lần đầu, khai báo thể trạng, tắt hẳn app rồi mở lại: bản khai báo còn (`flutter_secure_storage`).
+2. Đăng ký, đăng nhập, quên mật khẩu (mở link reset từ email), đăng xuất.
+3. Dashboard, ghi bữa ăn, nhật ký, biểu đồ.
+4. Chat AI: gợi ý, đổi món, cách nấu, "Ăn món này" với món gợi ý 0,5 phần.
+5. Cộng đồng: chọn ảnh, gửi món; Admin: duyệt món, sửa nguyên liệu.
+6. Mục Cá nhân khi bật chế độ máy bay: vẫn hiện số.
+Nếu có lỗi, thêm luật giữ code vào `app/android/app/proguard-rules.pro` hoặc giữ R8 tắt.

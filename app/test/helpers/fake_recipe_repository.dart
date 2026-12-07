@@ -18,6 +18,8 @@ class FakeRecipeRepository implements RecipeRepository {
   int fetchProfileCalls = 0;
   // Khác null: fetchProfile chờ gate rồi mới trả kết quả (chụp hồ sơ lúc gọi).
   Completer<void>? profileGate;
+  // Hồ sơ "lưu trên máy" trả về khi mất mạng.
+  UserNutritionProfile? cached;
   // Ghi lại mỗi lần gọi fetchDetail; failDetail: các id luôn ném lỗi.
   List<String> detailCalls = [];
   Set<String> failDetail = {};
@@ -53,6 +55,9 @@ class FakeRecipeRepository implements RecipeRepository {
   }
 
   @override
+  Future<UserNutritionProfile?> cachedProfile() async => cached;
+
+  @override
   Future<UserNutritionProfile?> fetchProfile() async {
     fetchProfileCalls++;
     final snapshot = await _runCatalog(() => profile);
@@ -61,7 +66,8 @@ class FakeRecipeRepository implements RecipeRepository {
   }
 
   @override
-  Future<List<Allergen>> fetchAllergens() => _runCatalog(() => List.of(allergens));
+  Future<List<Allergen>> fetchAllergens() =>
+      _runCatalog(() => List.of(allergens));
 
   // Khác null: chặn trả kết quả tới khi complete (dựng thứ tự thời gian trong test).
   Completer<void>? userAllergenGate;

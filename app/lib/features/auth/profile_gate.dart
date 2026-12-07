@@ -4,15 +4,19 @@ import 'package:go_router/go_router.dart';
 import 'package:elytra/core/pending_onboarding.dart';
 import 'package:elytra/features/meal_logs/diary_scope.dart';
 import 'package:elytra/features/nutrition/nutrition_repository.dart';
+import 'package:elytra/features/onboarding/body_info.dart';
 import 'package:elytra/features/recipes/recipe_catalog.dart';
 import 'package:elytra/main.dart';
 
 /// Màn chờ ngắn ngay sau đăng ký/đăng nhập, quyết định màn tiếp theo.
 class ProfileGate extends StatefulWidget {
-  const ProfileGate({super.key, this.hasProfile});
+  const ProfileGate({super.key, this.hasProfile, this.save});
 
   /// Đã khai báo thể trạng chưa; mặc định hỏi bảng `profiles` (tiêm vào để test).
   final Future<bool> Function()? hasProfile;
+
+  /// Lưu thể trạng; mặc định `nutritionRepo.save` (tiêm vào để test).
+  final Future<void> Function(BodyInfo)? save;
 
   @override
   State<ProfileGate> createState() => _ProfileGateState();
@@ -20,6 +24,7 @@ class ProfileGate extends StatefulWidget {
 
 class _ProfileGateState extends State<ProfileGate> {
   String? _error;
+  bool _busy = false; // bấm Thử lại khi lượt trước chưa xong thì bỏ qua
 
   @override
   void initState() {
@@ -28,12 +33,29 @@ class _ProfileGateState extends State<ProfileGate> {
   }
 
   Future<void> _decide() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await _run();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _run() async {
     setState(() => _error = null);
     try {
-      // 1. Vừa khai báo thể trạng rồi đăng ký/đăng nhập: lưu hồ sơ trước
+      // 1. Còn bản khai báo trên máy (vừa đăng ký, hoặc lần trước lưu lỗi): lưu hồ sơ trước
       final pending = pendingBodyInfo.value;
       if (pending != null) {
-        await nutritionRepo.save(pending); // ghi thể trạng + mục tiêu vào profiles
+        // Tài khoản đã có hồ sơ (đăng nhập tài khoản cũ): không ghi đè, bỏ bản nháp
+        if (await (widget.hasProfile ?? _hasProfileInDb)()) {
+          pendingBodyInfo.value = null;
+          if (mounted) context.go('/home');
+          return;
+        }
+        // Server tự tính lại mục tiêu từ thể trạng (trigger trên profiles)
+        await (widget.save ?? nutritionRepo.save)(pending);
         pendingBodyInfo.value = null; // chỉ xóa SAU KHI lưu thành công
         if (!mounted) return;
         // Mục tiêu vừa đổi: bỏ hồ sơ và nhật ký cũ trong bộ nhớ đệm để lần sau tải lại

@@ -76,4 +76,24 @@ void main() {
       ..setWeight(80);
     expect(d.targetWeightKg, 75);
   });
+
+  test('Mục tiêu không đạt được thì không chọn được', () {
+    final d = BodyInfoDraft()
+      ..setWeight(45)
+      ..setGoal(Goal.loseWeight);
+    expect(d.goal, isNull);
+    expect(d.blockedReason(Goal.loseWeight), isNotNull);
+  });
+
+  test(
+    'Đã chọn Giảm cân rồi hạ cân nặng quá thấp → bỏ chọn mục tiêu, không crash',
+    () {
+      final d = BodyInfoDraft()
+        ..setGoal(Goal.loseWeight)
+        ..setWeight(45);
+      expect(d.goal, isNull);
+      expect(d.targetWeightKg, isNull);
+      expect(d.isStepValid(4), isFalse);
+    },
+  );
 }

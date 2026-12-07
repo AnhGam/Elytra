@@ -154,6 +154,12 @@ export const BUDGET_NOTES: Record<string, string> = {
   capped: "Các bữa trước bạn ăn ít, nhưng mình vẫn giữ bữa này ở mức vừa phải thay vì dồn hết calo còn lại.",
 };
 
+// Số phần nên ăn kèm calo thực ăn, vd. "0,5 phần (~300 kcal)"; đủ 1 phần → "1 phần"
+export function portionText(r: RecipeCandidate): string {
+  const s = Number(r.suggested_servings ?? 1);
+  return s >= 1 ? "1 phần" : `${String(s).replace(".", ",")} phần (~${Math.round(r.calories_per_serving * s)} kcal)`;
+}
+
 export function fallbackRecommend(
   mealType: string,
   targetCal: number,
@@ -172,6 +178,7 @@ export function fallbackRecommend(
   if (BUDGET_NOTES[budgetStatus]) text += `${BUDGET_NOTES[budgetStatus]}\n\n`;
   text += `⭐ **${top.title}** (${top.calories_per_serving} kcal | ${top.protein_g_per_serving}g Đạm | ${top.carbs_g_per_serving}g Carbs)\n`;
   text += `👉 *${top.match_reason}*.\n`;
+  if (Number(top.suggested_servings ?? 1) < 1) text += `Nên ăn khoảng ${portionText(top)} để vừa calo bữa này.\n`;
   const others = candidates.slice(1, 3);
   if (others.length > 0) {
     text += `\nNếu muốn đổi vị, bạn có thể tham khảo thêm:\n`;

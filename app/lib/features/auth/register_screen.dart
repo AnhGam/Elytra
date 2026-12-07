@@ -9,6 +9,7 @@ import 'package:elytra/features/auth/auth_repository.dart';
 import 'package:elytra/features/auth/widgets/auth_widgets.dart';
 import 'package:elytra/features/nutrition/nutrition_calculator.dart';
 import 'package:elytra/features/onboarding/body_info.dart';
+import 'package:elytra/features/profile/name_rules.dart';
 
 /// Màn Tạo tài khoản (frame RegisterScreen trong Elytra.fig)
 class RegisterScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
@@ -36,13 +38,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void initState() {
     super.initState();
     // Cập nhật trạng thái nút mỗi khi người dùng gõ
-    for (final c in [_email, _password, _confirm]) {
+    for (final c in [_name, _email, _password, _confirm]) {
       c.addListener(() => setState(() {}));
     }
   }
 
   @override
   void dispose() {
+    _name.dispose();
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
@@ -51,6 +54,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   bool get _canSubmit =>
+      validateDisplayName(_name.text) == null &&
       emailRegExp.hasMatch(_email.text.trim()) &&
       canSubmitNewPassword(_password.text, _confirm.text) &&
       _agreed;
@@ -63,7 +67,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _error = null;
     });
     try {
-      final needsConfirm = await authRepo.signUp(_email.text, _password.text);
+      final needsConfirm = await authRepo.signUp(_email.text, _password.text, _name.text);
       // Không cần xác nhận: Supabase đã tạo phiên → router tự chuyển sang /gate
       if (needsConfirm && mounted) setState(() => _needsConfirm = true);
     } catch (e) {
@@ -117,6 +121,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       AuthErrorBox(_error!),
                       const SizedBox(height: 16),
                     ],
+                    const FieldLabel('Tên hiển thị'),
+                    TextFormField(
+                      controller: _name,
+                      textInputAction: TextInputAction.next,
+                      textCapitalization: TextCapitalization.words,
+                      maxLength: 50,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: (v) => validateDisplayName(v ?? ''),
+                      decoration: authInputDecoration(
+                              icon: Icons.person_outline, hint: 'Tên hiện trong cộng đồng')
+                          .copyWith(counterText: ''),
+                    ),
+                    const SizedBox(height: 16),
                     const FieldLabel('Email'),
                     TextFormField(
                       controller: _email,

@@ -336,7 +336,7 @@ class ChatController extends ChangeNotifier {
   Future<AddResult?> accept() async {
     final cur = _currentRecipe;
     if (!canSend || cur == null) return null;
-    return _exec(_acceptRequest(cur.id), label: _acceptLabel);
+    return _exec(_acceptRequest(cur), label: _acceptLabel);
   }
 
   ChatRequest _baseRequest({String? message}) => ChatRequest(
@@ -346,14 +346,15 @@ class ChatController extends ChangeNotifier {
         rejectedIds: List.of(_rejected),
       );
 
-  ChatRequest _acceptRequest(String recipeId) => ChatRequest(
+  // Ghi đúng số phần server gợi ý (món vượt calo bữa → 0,5–0,75 phần)
+  ChatRequest _acceptRequest(SuggestedRecipe r) => ChatRequest(
         sessionId: _sessionId,
         meal: _meal,
-        acceptedRecipeId: recipeId,
-        servings: 1,
+        acceptedRecipeId: r.id,
+        servings: r.suggestedServings,
         clientRequestId: _keys.keyFor(LogRequest.recipe(
-            refId: recipeId,
-            servings: 1,
+            refId: r.id,
+            servings: r.suggestedServings,
             meal: _meal,
             date: isoDate(_now()))),
       );
@@ -379,7 +380,7 @@ class ChatController extends ChangeNotifier {
         servings: req.servings,
         clientRequestId: _keys.keyFor(LogRequest.recipe(
             refId: req.acceptedRecipeId!,
-            servings: 1,
+            servings: req.servings ?? 1,
             meal: req.meal,
             date: isoDate(_now()))),
       );

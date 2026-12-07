@@ -64,4 +64,25 @@ void main() {
       expect(bmi(170, 54), greaterThanOrEqualTo(healthyBmiMin));
     },
   );
+
+  group('Mục tiêu không đạt được (không ném lỗi)', () {
+    test('170 cm, 45 kg: không cho Giảm cân, khoảng = cân nặng hiện tại', () {
+      expect(goalBlockedReason(Goal.loseWeight, 170, 45), isNotNull);
+      final r = targetWeightRange(Goal.loseWeight, 170, 45);
+      expect((r.min, r.max, r.initial), (45, 45, 45));
+      expect(goalBlockedReason(Goal.gainWeight, 170, 45), isNull);
+      expect(goalBlockedReason(Goal.maintain, 170, 45), isNull);
+    });
+
+    test('300 kg: không cho Tăng cân', () {
+      expect(goalBlockedReason(Goal.gainWeight, 170, 300), isNotNull);
+      expect(targetWeightRange(Goal.gainWeight, 170, 300).max, 300);
+      expect(goalBlockedReason(Goal.loseWeight, 170, 300), isNull);
+    });
+
+    test('Biên: 170 cm, 49 kg vẫn giảm được về 48 kg', () {
+      expect(goalBlockedReason(Goal.loseWeight, 170, 49), isNull);
+      expect(goalBlockedReason(Goal.loseWeight, 170, 48.5), isNotNull);
+    });
+  });
 }
