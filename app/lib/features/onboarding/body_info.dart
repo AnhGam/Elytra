@@ -1,10 +1,48 @@
-enum Gender { male, female }
+enum Gender {
+  male,
+  female;
 
-enum ActivityLevel { sedentary, light, moderate, active, veryActive }
+  /// Ngược với `toJson`; 'other' và giá trị lạ -> null.
+  static Gender? fromApi(String? v) => switch (v) {
+        'male' => Gender.male,
+        'female' => Gender.female,
+        _ => null,
+      };
+}
+
+enum ActivityLevel {
+  sedentary,
+  light,
+  moderate,
+  active,
+  veryActive;
+
+  /// Ngược với `BodyInfo.toJson`; giá trị lạ -> null.
+  static ActivityLevel? fromApi(String? v) => switch (v) {
+        'sedentary' => ActivityLevel.sedentary,
+        'light' => ActivityLevel.light,
+        'moderate' => ActivityLevel.moderate,
+        'active' => ActivityLevel.active,
+        'very_active' => ActivityLevel.veryActive,
+        _ => null,
+      };
+}
 
 /// Giảm cân · Duy trì · Tăng cân (khớp cột `goal` của bảng `profiles`:
 /// lose_weight / maintain / gain_weight)
-enum Goal { loseWeight, maintain, gainWeight }
+enum Goal {
+  loseWeight,
+  maintain,
+  gainWeight;
+
+  /// Ngược với `BodyInfo.toJson`; giá trị lạ -> null.
+  static Goal? fromApi(String? v) => switch (v) {
+        'lose_weight' => Goal.loseWeight,
+        'maintain' => Goal.maintain,
+        'gain_weight' => Goal.gainWeight,
+        _ => null,
+      };
+}
 
 /// Số tuần ước tính để đi từ cân nặng hiện tại tới mục tiêu, làm tròn lên.
 /// Giảm 0,45 kg/tuần (≈ thâm hụt 500 kcal/ngày × 7 ÷ 7.700 kcal mỗi kg mỡ),

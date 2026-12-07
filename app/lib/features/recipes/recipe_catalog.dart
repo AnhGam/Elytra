@@ -91,6 +91,16 @@ class RecipeCatalog extends ChangeNotifier {
     }
   }
 
+  /// Chỉ tải lại hồ sơ (sau khi sửa tên, chế độ ăn, thể trạng). Bỏ kết quả nếu
+  /// `clear()` chạy giữa chừng; lỗi thì ném cho nơi gọi.
+  Future<void> refreshProfile() async {
+    final gen = _generation;
+    final p = await repo.fetchProfile();
+    if (gen != _generation) return;
+    _profile = p;
+    _notify();
+  }
+
   /// Ghi dị ứng lên server rồi cập nhật bộ nhớ đệm.
   Future<void> saveAllergens(Set<int> ids) async {
     final gen = _generation;

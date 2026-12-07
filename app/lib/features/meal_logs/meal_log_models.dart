@@ -353,6 +353,7 @@ class FoodHit {
     required this.kind,
     required this.name,
     required this.per100,
+    this.densityGPerMl,
   });
 
   factory FoodHit.fromRow(Map<String, dynamic> r, FoodKind kind) => FoodHit(
@@ -365,12 +366,16 @@ class FoodHit {
           carbsG: _num(r['carbs_per_100g']),
           fatG: _num(r['fat_per_100g']),
         ),
+        densityGPerMl: _numOrNull(r['density_g_per_ml']),
       );
 
   final String id;
   final FoodKind kind;
   final String name;
   final Macros per100;
+
+  /// Tỷ trọng g/ml của nguyên liệu (null nếu không có), dùng đổi ml sang gam.
+  final double? densityGPerMl;
 }
 
 /// Yêu cầu ghi một món; so sánh theo nội dung.

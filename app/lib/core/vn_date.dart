@@ -13,3 +13,11 @@ String weekdayShort(DateTime d) => _short[d.weekday - 1];
 
 /// "Thứ Ba, 10 tháng 11".
 String longDateLabel(DateTime d) => '${weekdayLong(d)}, ${d.day} tháng ${d.month}';
+
+String _two(int v) => v.toString().padLeft(2, '0');
+
+/// "29/11" từ mốc UTC trong DB, đổi sang giờ VN (không dùng `DateTime.toLocal`).
+String vnDayMonth(DateTime utc) {
+  final vn = utc.toUtc().add(const Duration(hours: 7));
+  return '${_two(vn.day)}/${_two(vn.month)}';
+}

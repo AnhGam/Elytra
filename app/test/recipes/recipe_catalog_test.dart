@@ -73,6 +73,33 @@ void main() {
     expect(c.userAllergenIds, {1});
     expect(c.profile?.targetKcal, 1968);
   });
+  test('C1 refreshProfile chỉ gọi fetchProfile, thay hồ sơ và báo nghe', () async {
+    final repo = FakeRecipeRepository();
+    final c = RecipeCatalog(repo: repo);
+    await c.ensureLoaded();
+    final calls = repo.fetchAllCalls;
+    repo.profile = const UserNutritionProfile(targetKcal: 2100);
+    var n = 0;
+    c.addListener(() => n++);
+    await c.refreshProfile();
+    expect(repo.fetchAllCalls, calls);
+    expect(repo.fetchProfileCalls, 2);
+    expect(c.profile?.targetKcal, 2100);
+    expect(n, 1);
+  });
+  test('C2 refreshProfile bỏ kết quả nếu clear chạy giữa chừng', () async {
+    final repo = FakeRecipeRepository();
+    final c = RecipeCatalog(repo: repo);
+    await c.ensureLoaded();
+    repo
+      ..profile = const UserNutritionProfile(targetKcal: 2100)
+      ..profileGate = Completer<void>();
+    final f = c.refreshProfile();
+    c.clear();
+    repo.profileGate!.complete();
+    await f;
+    expect(c.profile, isNull);
+  });
   test('saveAllergens ghi repo và cập nhật', () async {
     final repo = FakeRecipeRepository();
     final c = RecipeCatalog(repo: repo);

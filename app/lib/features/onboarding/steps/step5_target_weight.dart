@@ -117,7 +117,7 @@ class Step5TargetWeight extends StatelessWidget {
               // Cảnh báo (không chặn) khi BMI ở cân nặng mục tiêu < 18,5
               if (bmi(draft.heightCm, target) < healthyBmiMin) ...[
                 const SizedBox(height: 12),
-                _LowBmiWarning(
+                LowBmiWarning(
                   targetKg: target,
                   targetBmi: bmi(draft.heightCm, target),
                   suggestedKg: minHealthyWeightKg(draft.heightCm),
@@ -243,9 +243,11 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
-/// Hộp cảnh báo đỏ nhạt: cân nặng mục tiêu làm BMI thấp hơn mức bình thường
-class _LowBmiWarning extends StatelessWidget {
-  const _LowBmiWarning({
+/// Hộp cảnh báo đỏ nhạt: cân nặng (mục tiêu hoặc hiện tại) làm BMI thấp hơn mức
+/// bình thường. Dùng cả ở màn Sửa thể trạng.
+class LowBmiWarning extends StatelessWidget {
+  const LowBmiWarning({
+    super.key,
     required this.targetKg,
     required this.targetBmi,
     required this.suggestedKg,

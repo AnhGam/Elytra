@@ -1,3 +1,4 @@
+import 'package:elytra/features/onboarding/body_info.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -110,5 +111,54 @@ void main() {
   test('profile đọc full_name, kiểu lạ thì null', () {
     expect(UserNutritionProfile.fromRow({'full_name': 'An'}).fullName, 'An');
     expect(UserNutritionProfile.fromRow({'full_name': 3}).fullName, isNull);
+  });
+  test('P1 hồ sơ: other → gender null, vegetarian, very_active', () {
+    final p = UserNutritionProfile.fromRow({
+      'gender': 'other',
+      'activity_level': 'very_active',
+      'goal': 'lose_weight',
+      'dietary_preference': 'vegetarian',
+      'age': 22,
+      'height_cm': '160',
+      'weight_kg': 52,
+    });
+    expect(p.gender, isNull);
+    expect(p.activity, ActivityLevel.veryActive);
+    expect(p.goal, Goal.loseWeight);
+    expect(p.vegetarian, isTrue);
+    expect(p.heightCm, 160);
+    expect(p.weightKg, 52);
+    expect(p.age, 22);
+  });
+
+  test('P2 hasBody cần đủ 6 trường (gender có thể null); none → không chay', () {
+    final full = UserNutritionProfile.fromRow({
+      'gender': 'female', 'age': 22, 'height_cm': 160, 'weight_kg': 52,
+      'activity_level': 'light', 'goal': 'maintain', 'dietary_preference': 'none',
+    });
+    expect(full.hasBody, isTrue);
+    expect(full.vegetarian, isFalse);
+    expect(UserNutritionProfile.fromRow({'gender': 'other', 'age': 22, 'height_cm': 160,
+      'weight_kg': 52, 'activity_level': 'light', 'goal': 'maintain'}).hasBody, isTrue);
+    expect(UserNutritionProfile.fromRow({'age': 22}).hasBody, isFalse);
+  });
+
+  test('P3 fromApi là ánh xạ ngược của BodyInfo.toJson', () {
+    for (final a in ActivityLevel.values) {
+      final b = BodyInfo(gender: Gender.male, age: 20, heightCm: 170, weightKg: 60,
+          activity: a, goal: Goal.maintain);
+      expect(ActivityLevel.fromApi(b.toJson()['activity_level'] as String), a);
+    }
+    for (final g in Goal.values) {
+      final b = BodyInfo(gender: Gender.male, age: 20, heightCm: 170, weightKg: 60,
+          activity: ActivityLevel.light, goal: g);
+      expect(Goal.fromApi(b.toJson()['goal'] as String), g);
+    }
+    expect(Gender.fromApi('male'), Gender.male);
+    expect(Gender.fromApi('female'), Gender.female);
+    expect(Gender.fromApi('other'), isNull);
+    expect(Gender.fromApi(null), isNull);
+    expect(Goal.fromApi('x'), isNull);
+    expect(ActivityLevel.fromApi(null), isNull);
   });
 }

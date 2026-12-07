@@ -65,6 +65,13 @@ void main() {
       expect(find.text('Bộ lọc'), findsNothing);
     });
 
+    testWidgets('sheet Lọc không còn mục tủ lạnh (§6.6)', (t) async {
+      await pumpSearch(t);
+      await openFilter(t);
+      expect(find.textContaining('tủ lạnh'), findsNothing);
+      expect(find.textContaining('Sắp có'), findsNothing);
+    });
+
     testWidgets('bố cục: che thanh tab, chip cùng hàng, "kcal" luôn hiện', (t) async {
       await pumpSearch(t);
       await openFilter(t);

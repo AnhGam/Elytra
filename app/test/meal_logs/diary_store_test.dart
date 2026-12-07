@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:elytra/core/edit_window.dart';
 import 'package:elytra/core/meal_time.dart';
 import 'package:elytra/features/meal_logs/diary_store.dart';
 import 'package:elytra/features/meal_logs/history_stats.dart';
@@ -93,6 +94,25 @@ void main() {
     await s.delete(res.item, date: s.today);
     await pumpEventQueue();
     expect(repo.calls.where((c) => c.$1 == 'getHistory'), hasLength(2));
+  });
+
+  test('H1 refreshCachedHistory tải lại mọi khoảng đang cache', () async {
+    final ranges = [for (final n in [7, 30]) rangeEnding(s.today, n)];
+    for (final r in ranges) {
+      await s.ensureHistory(r.from, r.to);
+    }
+    expect(s.historyView(ranges[0].from, ranges[0].to)!.targetKcal, 1968);
+    repo.onHistory = (from, to) => History(from: from, to: to, targetKcal: 2300, days: [
+          for (var d = from; d.compareTo(to) <= 0; d = shiftDate(d, 1)) hday(d, 0, target: 1968),
+        ]);
+    repo.calls.clear();
+    await s.refreshCachedHistory();
+    expect(repo.calls.where((c) => c.$1 == 'getHistory'), hasLength(2));
+    for (final r in ranges) {
+      final h = s.historyView(r.from, r.to)!;
+      expect(h.targetKcal, 2300);
+      expect(h.days.first.targetKcal, 1968);
+    }
   });
 
   test('store chuyển nguyên khoá cho repo', () async {

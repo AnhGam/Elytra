@@ -1,5 +1,5 @@
 /// Bữa ăn theo giờ Việt Nam. Hàm thuần nhận DateTime làm tham số;
-/// "bây giờ" chỉ lấy từ [vnNow] (một nơi duy nhất, không dùng toLocal()).
+/// "bây giờ" chỉ lấy từ [vnNow] (một nơi duy nhất, không dùng `DateTime.toLocal`).
 enum MealType {
   breakfast,
   lunch,

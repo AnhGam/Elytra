@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:elytra/core/theme.dart';
+import 'package:elytra/features/community/community_repository.dart';
+import 'package:elytra/features/community/community_tab.dart';
 import 'package:elytra/features/favorites/favorites_scope.dart';
 import 'package:elytra/features/favorites/favorites_store.dart';
 import 'package:elytra/features/recipes/recipe.dart';
@@ -23,12 +25,26 @@ import 'package:elytra/features/recipes/widgets/sort_sheet.dart';
 
 final _kcal = NumberFormat('#,##0', 'vi');
 
-/// Chế độ danh sách của tab Món ăn (segmented "Tất cả | Yêu thích (n)").
-enum RecipeListMode { all, favorites }
+/// Chế độ danh sách của tab Món ăn (segmented "Tất cả | Cộng đồng | Yêu thích (n)").
+enum RecipeListMode { all, community, favorites }
 
-/// Tab Món ăn: tìm theo tên, lọc nhanh, nhóm món, sắp xếp; chế độ Yêu thích
+/// Đọc `?view=` của `/recipes`: `community`, `favorites`; còn lại (kể cả thiếu) là null.
+RecipeListMode? parseListMode(String? v) => switch (v) {
+  'community' => RecipeListMode.community,
+  'favorites' => RecipeListMode.favorites,
+  _ => null,
+};
+
+/// Tab Món ăn: tìm theo tên, lọc nhanh, nhóm món, sắp xếp; chế độ Cộng đồng, Yêu thích
 class RecipeSearchScreen extends StatefulWidget {
-  const RecipeSearchScreen({super.key});
+  const RecipeSearchScreen({super.key, this.requestedMode, this.communityRepo});
+
+  /// Segment cần mở (từ `/recipes?view=`). Áp một lần rồi xoá `?view=` khỏi địa chỉ,
+  /// để lần sau mở lại cùng segment vẫn có hiệu lực và đổi tab không bị ép segment.
+  final RecipeListMode? requestedMode;
+
+  /// Repo cho segment Cộng đồng (null = `communityRepo` toàn cục).
+  final CommunityRepository? communityRepo;
 
   @override
   State<RecipeSearchScreen> createState() => _RecipeSearchScreenState();
@@ -47,12 +63,12 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   // Kết quả tra món yêu thích theo id; id đã có kết quả thì không tra lại
   final Map<String, LookupResult> _resolved = {};
   final Set<String> _resolving = {};
-  // Mỗi chế độ giữ từ khóa riêng; [_otherText] là chữ của chế độ đang ẩn
+  // Tất cả và Yêu thích giữ từ khóa riêng; Cộng đồng không có ô tìm
   String _favQuery = '';
-  String _otherText = '';
 
   RecipeSearchController get _c => _controller!;
   bool get _isFav => _mode == RecipeListMode.favorites;
+  bool get _isCommunity => _mode == RecipeListMode.community;
 
   @override
   void initState() {
@@ -70,6 +86,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
       // Tải sẵn món yêu thích để tim trên thẻ món hiện đúng
       unawaited(_favs?.ensureLoaded());
     });
+    _applyRequestedMode();
   }
 
   @override
@@ -78,8 +95,9 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     _controller ??= RecipeSearchController(catalog: RecipeScope.of(context));
     _lookup ??= RecipeLookup(catalog: _c.catalog, repo: _c.catalog.repo);
     // Không đăng ký theo dõi qua context: tự nghe store để tra món mới khi ids đổi
-    final favs =
-        context.getInheritedWidgetOfExactType<FavoritesScope>()?.notifier;
+    final favs = context
+        .getInheritedWidgetOfExactType<FavoritesScope>()
+        ?.notifier;
     if (!identical(favs, _favs)) {
       _favs?.removeListener(_onFavoritesChanged);
       _favs = favs?..addListener(_onFavoritesChanged);
@@ -99,7 +117,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   void _applyQuery(String v) {
     if (_isFav) {
       setState(() => _favQuery = v);
-    } else {
+    } else if (!_isCommunity) {
       _c.setQuery(v);
     }
   }
@@ -117,7 +135,7 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   void _onSubmitted(String v) {
     _setQueryNow(v);
     // Tìm gần đây chỉ ghi cho chế độ Tất cả
-    if (!_isFav) _c.submitQuery();
+    if (_mode == RecipeListMode.all) _c.submitQuery();
     _focus.unfocus();
   }
 
@@ -126,15 +144,38 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     _debounce?.cancel();
     _focus.unfocus();
     final current = _text.text;
-    if (_isFav) {
-      _favQuery = current;
-    } else {
-      _c.setQuery(current);
+    switch (_mode) {
+      case RecipeListMode.favorites:
+        _favQuery = current;
+      case RecipeListMode.all:
+        _c.setQuery(current);
+      case RecipeListMode.community:
+        break;
     }
-    _text.text = _otherText;
-    _otherText = current;
+    _text.text = switch (m) {
+      RecipeListMode.favorites => _favQuery,
+      RecipeListMode.all => _c.query,
+      RecipeListMode.community => '',
+    };
     setState(() => _mode = m);
     _resolveMissing();
+  }
+
+  /// Áp segment do địa chỉ yêu cầu rồi xoá `?view=` (xem [RecipeSearchScreen.requestedMode]).
+  void _applyRequestedMode() {
+    final m = widget.requestedMode;
+    if (m == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _setMode(m);
+      GoRouter.maybeOf(context)?.go('/recipes');
+    });
+  }
+
+  @override
+  void didUpdateWidget(RecipeSearchScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.requestedMode != old.requestedMode) _applyRequestedMode();
   }
 
   void _onFavoritesChanged() {
@@ -172,7 +213,9 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
     // Vài món lỗi thì bỏ các món đó kèm snackbar; mọi món lỗi thì hiện khung mất mạng.
     // Đã chuyển về Tất cả trong lúc tra thì không báo (danh sách đó không hiện).
     final anyFailed = res.values.any((r) => r is LookupFailed);
-    if (_mode == RecipeListMode.favorites && anyFailed && _favoriteRecipes().isNotEmpty) {
+    if (_mode == RecipeListMode.favorites &&
+        anyFailed &&
+        _favoriteRecipes().isNotEmpty) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(
@@ -274,6 +317,8 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
                     ? TextFieldTapRegion(child: _buildSuggestions())
                     : _isFav
                     ? _buildFavorites()
+                    : _isCommunity
+                    ? CommunityList(repo: widget.communityRepo)
                     : _buildBody(),
               ),
             ],
@@ -284,8 +329,8 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
   }
 
   Widget _buildHeader({required bool showSegments}) {
-    // Chế độ Yêu thích ẩn bộ lọc, sắp xếp và chip
-    final showChips = showSegments && !_isFav;
+    // Yêu thích ẩn bộ lọc, sắp xếp và chip; Cộng đồng ẩn cả ô tìm (cong-dong-01)
+    final showChips = showSegments && !_isFav && !_isCommunity;
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -307,18 +352,19 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-              child: Row(
-                children: [
-                  Expanded(child: _buildSearchField()),
-                  if (!_isFav) ...[
-                    const SizedBox(width: 8),
-                    _buildFilterButton(),
+            if (!_isCommunity)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                child: Row(
+                  children: [
+                    Expanded(child: _buildSearchField()),
+                    if (!_isFav) ...[
+                      const SizedBox(width: 8),
+                      _buildFilterButton(),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
             if (showSegments)
               Padding(
                 padding: EdgeInsets.fromLTRB(24, 0, 24, showChips ? 4 : 12),
@@ -465,11 +511,6 @@ class _RecipeSearchScreenState extends State<RecipeSearchScreen> {
           icon: Icons.add,
           onTap: () => showAllergenSheet(context),
         ),
-      QuickFilterChip(
-        label: 'Từ tủ lạnh',
-        selected: _c.fridge,
-        onTap: _c.toggleFridge,
-      ),
       QuickFilterChip(
         label: '≤ 500 kcal',
         selected: _c.under500,
@@ -931,7 +972,7 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-/// Segmented "Tất cả | Yêu thích (n)": cao 50, mỗi đoạn 40, vùng chạm cả nửa hàng.
+/// Segmented "Tất cả | Cộng đồng | Yêu thích (n)": cao 50, mỗi đoạn 40, vùng chạm cả 1/3 hàng.
 class _ModeSegments extends StatelessWidget {
   const _ModeSegments({
     required this.mode,
@@ -946,6 +987,7 @@ class _ModeSegments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fav = mode == RecipeListMode.favorites;
+    final community = mode == RecipeListMode.community;
     return Container(
       height: 50,
       decoration: BoxDecoration(
@@ -958,7 +1000,7 @@ class _ModeSegments extends StatelessWidget {
           Expanded(
             child: _Segment(
               label: 'Tất cả',
-              selected: !fav,
+              selected: mode == RecipeListMode.all,
               selectedColor: AppColors.surface,
               padding: const EdgeInsets.fromLTRB(4, 4, 2, 4),
               onTap: () => onChanged(RecipeListMode.all),
@@ -966,11 +1008,18 @@ class _ModeSegments extends StatelessWidget {
           ),
           Expanded(
             child: _Segment(
+              label: 'Cộng đồng',
+              selected: community,
+              selectedColor: AppColors.primaryContainer,
+              padding: const EdgeInsets.fromLTRB(2, 4, 2, 4),
+              onTap: () => onChanged(RecipeListMode.community),
+            ),
+          ),
+          Expanded(
+            child: _Segment(
               label: 'Yêu thích ($favoriteCount)',
               selected: fav,
               selectedColor: AppColors.favoriteContainer,
-              icon: fav ? Icons.favorite : Icons.favorite_border,
-              iconColor: fav ? AppColors.favorite : AppColors.textMuted,
               padding: const EdgeInsets.fromLTRB(2, 4, 4, 4),
               onTap: () => onChanged(RecipeListMode.favorites),
             ),
@@ -988,8 +1037,6 @@ class _Segment extends StatelessWidget {
     required this.selectedColor,
     required this.padding,
     required this.onTap,
-    this.icon,
-    this.iconColor,
   });
 
   final String label;
@@ -997,8 +1044,6 @@ class _Segment extends StatelessWidget {
   final Color selectedColor;
   final EdgeInsets padding;
   final VoidCallback onTap;
-  final IconData? icon;
-  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1017,28 +1062,20 @@ class _Segment extends StatelessWidget {
               color: selected ? selectedColor : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 16, color: iconColor),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected
-                          ? AppColors.textPrimary
-                          : AppColors.textMuted,
-                    ),
-                  ),
+            // Đoạn đang chọn chỉ đổi nền + chữ đậm, không có icon (khác ảnh
+            // cong-dong-01: 3 đoạn bằng nhau thì icon làm "Yêu thích (n)" tràn nền).
+            // Màn 360 + "Yêu thích (12)" đậm thiếu ~1 px: thu nhỏ (~99%) thay vì cắt "…"
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? AppColors.textPrimary : AppColors.textMuted,
                 ),
-              ],
+              ),
             ),
           ),
         ),

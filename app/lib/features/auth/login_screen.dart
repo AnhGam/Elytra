@@ -55,7 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await authRepo.signIn(_email.text, _password.text);
       // Thành công: router thấy có phiên → tự chuyển sang /gate
     } catch (e) {
-      if (mounted) setState(() => _error = authErrorMessage(e));
+      if (mounted) setState(() => _error = authErrorMessage(e, action: AuthAction.signIn));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

@@ -15,6 +15,9 @@ class FakeRecipeRepository implements RecipeRepository {
   // Khác null thì chỉ các hàm của catalog (món, hồ sơ, dị ứng) ném lỗi; fetchDetail vẫn chạy.
   Object? failCatalogWith;
   int fetchAllCalls = 0;
+  int fetchProfileCalls = 0;
+  // Khác null: fetchProfile chờ gate rồi mới trả kết quả (chụp hồ sơ lúc gọi).
+  Completer<void>? profileGate;
   // Ghi lại mỗi lần gọi fetchDetail; failDetail: các id luôn ném lỗi.
   List<String> detailCalls = [];
   Set<String> failDetail = {};
@@ -50,7 +53,12 @@ class FakeRecipeRepository implements RecipeRepository {
   }
 
   @override
-  Future<UserNutritionProfile?> fetchProfile() => _runCatalog(() => profile);
+  Future<UserNutritionProfile?> fetchProfile() async {
+    fetchProfileCalls++;
+    final snapshot = await _runCatalog(() => profile);
+    if (profileGate != null) await profileGate!.future;
+    return snapshot;
+  }
 
   @override
   Future<List<Allergen>> fetchAllergens() => _runCatalog(() => List.of(allergens));
