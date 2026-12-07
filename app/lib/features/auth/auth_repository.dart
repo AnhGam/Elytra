@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:elytra/core/secure_store.dart';
 import 'package:elytra/features/profile/name_rules.dart';
 import 'package:elytra/features/recipes/recipe_repository.dart';
 import 'package:elytra/main.dart';
@@ -38,7 +38,7 @@ class AuthRepository {
 
   Future<void> signOut() async {
     // Hồ sơ lưu trên máy là của user này: xoá để người dùng sau không thấy
-    await (await SharedPreferences.getInstance()).remove(profileCacheKey);
+    await secureDelete(profileCacheKey);
     await supabase.auth.signOut();
   }
 

@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:elytra/core/secure_store.dart';
 import 'package:elytra/features/onboarding/body_info.dart';
 
 /// Thể trạng đã khai báo nhưng chưa lưu lên server.
@@ -15,12 +15,11 @@ bool _persisting = false;
 
 /// Gọi 1 lần lúc mở app: đọc bản nháp đã lưu (hỏng thì xoá) rồi tự ghi mỗi lần đổi.
 Future<void> loadPendingBodyInfo() async {
-  final prefs = await SharedPreferences.getInstance();
-  final raw = prefs.getString(pendingBodyInfoKey);
+  final raw = await secureRead(pendingBodyInfoKey);
   if (raw != null) {
     final info = BodyInfo.tryDecode(raw);
     if (info == null) {
-      await prefs.remove(pendingBodyInfoKey);
+      await secureDelete(pendingBodyInfoKey);
     } else {
       pendingBodyInfo.value = info;
     }
@@ -30,7 +29,7 @@ Future<void> loadPendingBodyInfo() async {
   pendingBodyInfo.addListener(() {
     final v = pendingBodyInfo.value;
     v == null
-        ? prefs.remove(pendingBodyInfoKey)
-        : prefs.setString(pendingBodyInfoKey, jsonEncode(v.toJson()));
+        ? secureDelete(pendingBodyInfoKey)
+        : secureWrite(pendingBodyInfoKey, jsonEncode(v.toJson()));
   });
 }

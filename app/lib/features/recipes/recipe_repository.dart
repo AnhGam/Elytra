@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:elytra/core/secure_store.dart';
 import 'package:elytra/features/recipes/recipe.dart';
 import 'package:elytra/main.dart';
 
@@ -90,15 +90,13 @@ class SupabaseRecipeRepository implements RecipeRepository {
         .eq('id', _uid)
         .maybeSingle();
     if (row == null) return null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(profileCacheKey, jsonEncode({'uid': _uid, 'row': row}));
+    await secureWrite(profileCacheKey, jsonEncode({'uid': _uid, 'row': row}));
     return UserNutritionProfile.fromRow(row);
   }
 
   @override
   Future<UserNutritionProfile?> cachedProfile() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(profileCacheKey);
+    final raw = await secureRead(profileCacheKey);
     if (raw == null) return null;
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
@@ -106,7 +104,7 @@ class SupabaseRecipeRepository implements RecipeRepository {
         return UserNutritionProfile.fromRow(j['row'] as Map<String, dynamic>);
       }
     } catch (_) {}
-    await prefs.remove(profileCacheKey); // hỏng hoặc của user khác
+    await secureDelete(profileCacheKey); // hỏng hoặc của user khác
     return null;
   }
 

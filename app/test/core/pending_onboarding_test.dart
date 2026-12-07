@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:elytra/core/pending_onboarding.dart';
 import 'package:elytra/features/onboarding/body_info.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const _info = BodyInfo(
   gender: Gender.female,
@@ -29,24 +29,24 @@ void main() {
   });
 
   test('bản nháp trên máy được nạp lúc mở app, đổi thì ghi, xoá thì xoá', () async {
-    SharedPreferences.setMockInitialValues({pendingBodyInfoKey: jsonEncode(_info.toJson())});
+    FlutterSecureStorage.setMockInitialValues({pendingBodyInfoKey: jsonEncode(_info.toJson())});
     await loadPendingBodyInfo();
     expect(pendingBodyInfo.value?.weightKg, 55.5);
 
-    final prefs = await SharedPreferences.getInstance();
+    const store = FlutterSecureStorage();
     pendingBodyInfo.value = null;
     await Future<void>.delayed(Duration.zero);
-    expect(prefs.getString(pendingBodyInfoKey), isNull);
+    expect(await store.read(key: pendingBodyInfoKey), isNull);
 
     pendingBodyInfo.value = _info;
     await Future<void>.delayed(Duration.zero);
-    expect(BodyInfo.tryDecode(prefs.getString(pendingBodyInfoKey)!)?.age, 25);
+    expect(BodyInfo.tryDecode((await store.read(key: pendingBodyInfoKey))!)?.age, 25);
   });
 
   test('bản nháp hỏng → bỏ qua và xoá khỏi máy', () async {
-    SharedPreferences.setMockInitialValues({pendingBodyInfoKey: 'không phải json'});
+    FlutterSecureStorage.setMockInitialValues({pendingBodyInfoKey: 'không phải json'});
     await loadPendingBodyInfo();
     expect(pendingBodyInfo.value, isNull);
-    expect((await SharedPreferences.getInstance()).getString(pendingBodyInfoKey), isNull);
+    expect(await const FlutterSecureStorage().read(key: pendingBodyInfoKey), isNull);
   });
 }
