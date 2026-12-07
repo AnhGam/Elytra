@@ -246,9 +246,9 @@ const openApiSpec = {
     "/functions/v1/calculate-bmr-tdee": {
       post: {
         tags: ["Edge Functions"],
-        security: [{ ApiKeyAuth: [] }],
+        security: [{ ApiKeyAuth: [], BearerAuth: [] }],
         summary: "Ước tính chỉ số BMR, TDEE và mục tiêu Calo/Macros",
-        description: "Hỗ trợ onboarding hoặc cập nhật thể trạng người dùng. Gửi kèm BearerAuth nếu save_to_profile = true.",
+        description: "Cập nhật thể trạng người dùng. Bắt buộc BearerAuth (thiếu → 401).",
         requestBody: {
           required: true,
           content: {

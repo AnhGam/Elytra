@@ -7,7 +7,7 @@ Nguồn sự thật: `supabase/migrations/` (DB, RPC, RLS) và `supabase/functio
 
 | Loại | Tên | Cần đăng nhập | Dùng để | Mục |
 | --- | --- | --- | --- | --- |
-| Edge Function | `POST /calculate-bmr-tdee` | Không (trừ khi lưu hồ sơ) | Tính BMI/BMR/TDEE/calo mục tiêu | 1 |
+| Edge Function | `POST /calculate-bmr-tdee` | Có | Tính BMI/BMR/TDEE/calo mục tiêu | 1 |
 | Edge Function | `POST /recommend-ai` | Có | Chat AI: gợi ý món, đổi món, ăn món, hỏi cách nấu, hỏi dinh dưỡng | 2 |
 | Edge Function | `/meal-logs` (POST, GET, PATCH, DELETE) | Có | Nhật ký bữa ăn, Dashboard, lịch sử | 3 |
 | RPC | `search_recipes` | Không | Tìm/lọc/sắp xếp/phân trang món | 4.1 |
@@ -100,8 +100,8 @@ RPC / bảng:    qua supabase-flutter: supabase.rpc(...), supabase.from(...)
 
 Số liệu lấy từ RPC `calculate_nutrition_targets` (nguồn công thức duy nhất; `NutritionCalculator` trong app cho kết quả giống hệt). Hiện app tự tính và ghi thẳng vào `profiles`, chưa gọi endpoint này.
 
-- Không cần đăng nhập nếu chỉ tính.
-- `save_to_profile: true`: tính và lưu vào `profiles` của người đang đăng nhập (bắt buộc có `Authorization`).
+- Bắt buộc đăng nhập (`Authorization: Bearer <access_token>`), thiếu → 401. Trước khi đăng nhập app tự tính bằng `NutritionCalculator` (Dart).
+- `save_to_profile: true`: tính và lưu vào `profiles` của người đang đăng nhập. Ghi `profiles` từ app cũng được DB tự tính lại (trigger `trg_profiles_compute_targets`).
 
 ### Request
 

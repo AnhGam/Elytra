@@ -415,9 +415,9 @@ enabled = true
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
 
 # Ghi rõ để mỗi lần deploy không đổi ngầm cấu hình trên server.
-# calculate-bmr-tdee: tính không cần đăng nhập (save_to_profile tự kiểm user). meal-logs: bắt buộc JWT.
+# calculate-bmr-tdee, meal-logs: bắt buộc JWT (calculate-bmr-tdee tự kiểm thêm user, vì anon key cũng là JWT hợp lệ).
 [functions.calculate-bmr-tdee]
-verify_jwt = false
+verify_jwt = true
 
 [functions.meal-logs]
 verify_jwt = true

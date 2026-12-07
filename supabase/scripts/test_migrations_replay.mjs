@@ -632,4 +632,9 @@ assert.equal(await delImg(author, subImgName), 0, "ảnh món đã duyệt: tác
 assert.equal(await delImg(author, `${author}/rac.jpg`), 1, "ảnh không món đã duyệt nào dùng: xóa được");
 assert.equal(await delImg(other, `${author}/rac.jpg`), 0, "ảnh của người khác: không xóa được");
 
+// Q1: hàm tính dinh dưỡng chỉ cho người đã đăng nhập
+const calcSig = "public.calculate_nutrition_targets(varchar, int, numeric, numeric, varchar, varchar)";
+assert.equal((await one(`SELECT has_function_privilege('anon', '${calcSig}', 'EXECUTE') AS ok`)).ok, false, "anon không gọi được");
+assert.equal((await one(`SELECT has_function_privilege('authenticated', '${calcSig}', 'EXECUTE') AS ok`)).ok, true);
+
 console.log("migrations replay + audit fixes: all checks passed");
