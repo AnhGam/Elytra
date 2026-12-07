@@ -180,9 +180,19 @@ for (const [w, expBmi, expClass] of bmiCases) {
   assert.equal(res.bmi_classification, expClass, `ranh giới BMI w=${w}.bmi_classification`);
 }
 
-// 5. Mức vận động lạ -> hệ số 1.375
-const unknownAct = await calc("male", 22, 170, 65, "unknown", "maintain");
-approx(unknownAct.tdee, r1(1607.5 * 1.375), "mức vận động lạ.tdee");
+// 5. Input lạ / ngoài khoảng app -> VALIDATION_ERROR kèm tên trường (trước đây gán ngầm 1.375, chiều cao 0 chia cho 0)
+for (const [args, field] of [
+  [["male", 22, 170, 65, "unknown", "maintain"], "activity_level"],
+  [["male", 22, 170, 65, "moderate", "bulk"], "goal"],
+  [["robot", 22, 170, 65, "moderate", "maintain"], "gender"],
+  [["male", 17, 170, 65, "moderate", "maintain"], "age"],
+  [["male", -3, 170, 65, "moderate", "maintain"], "age"],
+  [["male", 22, 0, 65, "moderate", "maintain"], "height_cm"],
+  [["male", 22, 170, 301, "moderate", "maintain"], "weight_kg"],
+  [["male", 22, null, 65, "moderate", "maintain"], "height_cm"],
+]) {
+  await assert.rejects(calc(...args), (e) => /VALIDATION_ERROR/.test(e.message) && e.hint === field, `${args} → ${field}`);
+}
 
 // 6. Tỉ lệ macro (ca mẫu bước 1)
 const mp = sample.macro_percentages;
