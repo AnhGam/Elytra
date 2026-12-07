@@ -525,4 +525,21 @@ await db.query(`DELETE FROM ai_usage WHERE user_id = $1`, [g1]);
 gq = (await one(`SELECT consume_ai_quota($1) AS q`, [g2])).q;
 assert.deepEqual([gq.allowed, gq.ai_enabled, gq.remaining], [true, true, 29], "dưới trần chung: bật AI");
 
+// ===== Audit H2: mã FCT dầu ăn / bột năng + hàm tính lại dinh dưỡng =====
+assert.equal((await one(`SELECT count(*)::int AS n FROM recipe_ingredients ri JOIN ingredients i ON i.id = ri.ingredient_id
+  WHERE i.code IN ('12001', '02022')`)).n, 0,
+  "không còn dòng nào trỏ Bánh bích cốt / Khoai lang khô");
+const oil = await rows(`SELECT r.slug, ri.calories_per_100g::float AS kcal, ri.fat_per_100g::float AS fat FROM recipe_ingredients ri
+  JOIN ingredients i ON i.id = ri.ingredient_id JOIN recipes r ON r.id = ri.recipe_id WHERE ri.ingredient_name_raw ILIKE '%dầu ăn%' AND i.code = '06008'
+  AND r.slug IN ('cach-lam-ca-bong-chay-chien-sa-gion-gion-cuc-ngon', 'cach-lam-suon-chien-sa-ot-ngon-het-y', 'ga-rang-muoi-gion-rum-thom-lung-cong-thuc-don-gian-ai-cung-lam-duoc')`);
+assert.equal(oil.length, 3, "3 dòng dầu ăn ngấm khi chiên trỏ Dầu cọ 06008");
+assert.ok(oil.every((o) => o.kcal === 900 && o.fat === 100), "số liệu chép từ bảng ingredients");
+for (const role of ["anon", "authenticated"]) {
+  assert.equal((await one(`SELECT has_function_privilege('${role}', 'public.recompute_recipe_nutrition(uuid)', 'EXECUTE') AS ok`)).ok, false, `${role} không gọi được`);
+}
+const nutBefore = await rows(`SELECT id, calories_per_serving, protein_g_per_serving, fat_g_per_serving, carbs_g_per_serving, total_sodium_mg FROM recipes ORDER BY id`);
+await db.exec(`SELECT recompute_recipe_nutrition(id) FROM recipes`);
+const nutAfter = await rows(`SELECT id, calories_per_serving, protein_g_per_serving, fat_g_per_serving, carbs_g_per_serving, total_sodium_mg FROM recipes ORDER BY id`);
+assert.deepEqual(nutAfter, nutBefore, "tính lại toàn bộ món không đổi số nào (số liệu đã nhất quán)");
+
 console.log("migrations replay + audit fixes: all checks passed");

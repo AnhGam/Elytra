@@ -17,14 +17,14 @@
       "note": "Lá dứa nấu lấy mùi thơm rồi vớt bỏ, không tiêu thụ"
     },
     "bột năng: 2 muỗng canh": {
-      "code": "02022",
+      "code": "02020",
       "consumed_pct": 100,
-      "note": "Bột sắn/năng FCT 02022, không phải bánh đa nem"
+      "note": "Bột sắn FCT 02020, không phải bánh đa nem (02022 là Khoai lang khô)"
     }
   },
   "cach-lam-ca-bong-chay-chien-sa-gion-gion-cuc-ngon": {
     "Dầu ăn ngấm khi chiên ngập (~10% nguyên liệu)": {
-      "code": "12001",
+      "code": "06008",
       "amount_g": 20,
       "consumed_pct": 100,
       "note": "Dầu ngấm khi chiên 100 g cá + 100 g sả bào (~10% phần chiên). Dòng này do migration 20261106090000 chèn thêm"
@@ -32,7 +32,7 @@
   },
   "cach-lam-suon-chien-sa-ot-ngon-het-y": {
     "Dầu ăn ngấm khi chiên sườn (~8% nguyên liệu)": {
-      "code": "12001",
+      "code": "06008",
       "amount_g": 40,
       "consumed_pct": 100,
       "note": "Dầu ngấm khi chiên 700 g sườn tẩm bột bắp (~6%). Dòng này do migration 20261106090000 chèn thêm"
@@ -40,7 +40,7 @@
   },
   "ga-rang-muoi-gion-rum-thom-lung-cong-thuc-don-gian-ai-cung-lam-duoc": {
     "Dầu ăn (đủ để chiên ngập gà)": {
-      "code": "12001",
+      "code": "06008",
       "amount_g": 60,
       "consumed_pct": 100,
       "note": "Dầu ngấm khi chiên ngập gà tẩm bột (~10% trọng lượng gà)"
